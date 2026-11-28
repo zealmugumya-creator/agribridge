@@ -7149,6 +7149,25 @@ def pay_initiate():
     amount, perr = _checkout_amount(uid, order_ref, amount)
     if perr:
         return perr
+
+    # Phase 4: record an initiated row before hitting the provider
+    _prov_key = _PROVIDER_MAP.get(provider, 'manual')
+    _meth_key = _METHOD_MAP.get(_prov_key, provider)
+    _tx_id = _upsert_payment_tx(
+        order_ref=order_ref,
+        provider=_prov_key,
+        provider_ref=None,
+        method=_meth_key,
+        amount=float(amount),
+        currency='UGX',
+        status='initiated',
+        buyer_id=str(uid),
+        metadata={'phone': phone, 'email': email},
+    )
+    _append_payment_event(_tx_id, 'initiated', new_status='initiated',
+                          raw_payload={'provider': provider, 'amount': float(amount)},
+                          actor=str(uid))
+
     if provider == 'flutterwave':
         return _flw_initiate(order_ref, amount, email, phone)
     if provider in ('flw_momo_mtn', 'flw_momo_airtel'):
@@ -7668,6 +7687,119 @@ def _flw_card_result(j, fallback_ref):
     return {'ok': False, 'error': msg}
 
 
+# ── Payment transaction + event helpers (Phase 4) ────────────────────────────
+
+_PROVIDER_MAP = {
+    'Flutterwave': 'flutterwave',
+    'flutterwave': 'flutterwave',
+    'Pesapal':     'pesapal',
+    'pesapal':     'pesapal',
+    'africas_talking': 'africas_talking',
+    'manual':      'manual',
+    'cash':        'cash',
+    'bank':        'bank',
+}
+
+_METHOD_MAP = {
+    'flutterwave': 'card',
+    'pesapal':     'pesapal',
+    'africas_talking': 'momo',
+    'manual':      'bank',
+    'cash':        'cash',
+    'bank':        'bank',
+}
+
+
+def _upsert_payment_tx(order_ref, provider, provider_ref, method, amount,
+                       currency='UGX', status='initiated',
+                       provider_status=None, provider_amount=None,
+                       confirmed_at=None, metadata=None, buyer_id=None):
+    """Insert or update a payment_transactions row.
+
+    Idempotent: if a row already exists for (provider, provider_ref) its
+    status/provider_status/provider_amount/confirmed_at are updated in place.
+    Returns the row id (uuid str) or None on failure."""
+    try:
+        prov = _PROVIDER_MAP.get(provider, 'manual')
+        meth = method or _METHOD_MAP.get(prov, 'bank')
+        amt  = float(amount or 0)
+        if amt <= 0:
+            return None
+
+        existing = supa_get('payment_transactions', {
+            'order_ref': f'eq.{order_ref}',
+            'provider':  f'eq.{prov}',
+            'provider_ref': f'eq.{provider_ref}' if provider_ref else 'is.null',
+            'select': 'id,status',
+        }, limit=1)
+
+        if existing:
+            row_id = existing[0]['id']
+            patch = {'status': status}
+            if provider_status is not None:
+                patch['provider_status'] = str(provider_status)[:200]
+            if provider_amount is not None:
+                try:
+                    patch['provider_amount'] = float(provider_amount)
+                except (TypeError, ValueError):
+                    pass
+            if confirmed_at is not None:
+                patch['confirmed_at'] = confirmed_at
+            supa_update('payment_transactions', patch, 'id', row_id)
+            return row_id
+
+        row = {
+            'order_ref':      order_ref,
+            'provider':       prov,
+            'method':         meth,
+            'amount':         amt,
+            'currency':       currency,
+            'status':         status,
+            'metadata':       metadata or {},
+        }
+        if provider_ref:
+            row['provider_ref'] = str(provider_ref)[:200]
+        if provider_status is not None:
+            row['provider_status'] = str(provider_status)[:200]
+        if provider_amount is not None:
+            try:
+                row['provider_amount'] = float(provider_amount)
+            except (TypeError, ValueError):
+                pass
+        if confirmed_at is not None:
+            row['confirmed_at'] = confirmed_at
+        if buyer_id:
+            row['buyer_id'] = str(buyer_id)
+
+        inserted = supa_insert('payment_transactions', row)
+        if inserted and isinstance(inserted, list) and inserted[0].get('id'):
+            return inserted[0]['id']
+        return None
+    except Exception as _e:
+        log.warning('payment_tx.upsert_failed', error=type(_e).__name__)
+        return None
+
+
+def _append_payment_event(tx_id, event_type, new_status=None,
+                          raw_payload=None, actor=None):
+    """Append one audit row to payment_events. Fire-and-forget — never raises."""
+    if not tx_id:
+        return
+    try:
+        row = {
+            'transaction_id': str(tx_id),
+            'event_type':     event_type,
+            'raw_payload':    raw_payload or {},
+        }
+        if new_status:
+            row['new_status'] = new_status
+        if actor:
+            row['actor'] = str(actor)
+        supa_insert('payment_events', row)
+    except Exception as _e:
+        log.warning('payment_event.append_failed', error=type(_e).__name__)
+
+
 def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
     """Mark a verified checkout paid and post its ledger receipt.
 
@@ -7693,11 +7825,42 @@ def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
 
         was_paid = bool(rows) and all(
             str(o.get('payment_status') or '').lower() == 'paid' for o in rows)
+
+        # ── Phase 4: record / update payment_transactions row ───────────────
+        buyer_id = rows[0].get('buyer_id') if rows else None
+        prov_key = _PROVIDER_MAP.get(provider, 'manual')
+        meth_key = _METHOD_MAP.get(prov_key, 'bank')
+        confirmed_ts = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        tx_id = _upsert_payment_tx(
+            order_ref=tx_ref,
+            provider=prov_key,
+            provider_ref=str(provider_ref) if provider_ref else None,
+            method=meth_key,
+            amount=float(owed),
+            currency=currency,
+            status='paid',
+            provider_status='COMPLETED',
+            provider_amount=float(received) if received else None,
+            confirmed_at=confirmed_ts,
+            buyer_id=buyer_id,
+            metadata={'provider_ref': str(provider_ref or ''),
+                      'ledger_ref': f'payment:{tx_ref}'},
+        )
+        _append_payment_event(tx_id, 'confirmed', new_status='paid',
+                              raw_payload={'provider': provider,
+                                           'provider_ref': str(provider_ref or ''),
+                                           'amount': float(received or 0),
+                                           'currency': currency,
+                                           'order_ref': tx_ref})
+        # ────────────────────────────────────────────────────────────────────
+
         if not was_paid:
             if not supa_update('orders', {'payment_status': 'paid'}, 'payment_ref', tx_ref):
                 log.error('payment.mark_paid_failed', payment_ref=tx_ref, provider=provider)
                 _log_system_event('payment_mark_paid_failed',
                                   {'payment_ref': tx_ref, 'provider': provider})
+                _append_payment_event(tx_id, 'failed', new_status='failed',
+                                      raw_payload={'reason': 'orders update failed'})
                 return False
 
         posting = ledger.post_verified_payment(
@@ -7719,6 +7882,17 @@ def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
                              f"**Error:** {posting.error[:200]}"),
                 severity='error',
             )
+            _append_payment_event(tx_id, 'admin_override', new_status='paid',
+                                  raw_payload={'warning': 'ledger_post_failed',
+                                               'error': str(posting.error)[:200]})
+        elif posting.journal_id and tx_id:
+            # Store the ledger FK on the transaction row for reconciliation
+            try:
+                supa_update('payment_transactions',
+                            {'ledger_journal_id': str(posting.journal_id)},
+                            'id', tx_id)
+            except Exception:
+                pass
 
         if was_paid:
             return True
@@ -7846,11 +8020,23 @@ def pay_card():
     card, cerr = _parse_card_fields(data)
     if cerr:
         return jsonify({'ok': False, 'error': cerr}), 400
+    # Phase 4: record initiated card transaction
+    _card_tx_id = _upsert_payment_tx(
+        order_ref=order_ref, provider='flutterwave', provider_ref=None,
+        method='card', amount=float(amount), currency='UGX',
+        status='initiated', buyer_id=str(uid),
+        metadata={'email': (data.get('email') or '')[:60]},
+    )
+    _append_payment_event(_card_tx_id, 'initiated', new_status='initiated',
+                          raw_payload={'provider': 'flutterwave', 'method': 'card'},
+                          actor=str(uid))
     try:
         j, tx_ref = _flw_card_charge(
             order_ref, amount, (data.get('email') or '').strip()[:120],
             (data.get('phone') or '').strip()[:20], card)
     except Exception:
+        _append_payment_event(_card_tx_id, 'failed', new_status='failed',
+                              raw_payload={'reason': 'gateway_unavailable'})
         return jsonify({'ok': False, 'error': 'payment gateway unavailable'}), 200
     result = _flw_card_result(j, tx_ref)
     if result.get('mode') == 'paid':
@@ -7924,6 +8110,19 @@ def pay_webhook_flw():
     attempt_ref = ev.get('tx_ref') or ''
     flw_id = ev.get('id')
     if (ev.get('status') or '').lower() == 'successful' and attempt_ref and flw_id:
+        # Phase 4: record webhook receipt before verifying
+        _wh_order_ref = _base_ref(attempt_ref)
+        _wh_tx_id = _upsert_payment_tx(
+            order_ref=_wh_order_ref, provider='flutterwave',
+            provider_ref=str(flw_id), method='card',
+            amount=float(ev.get('amount') or 0) or 1,
+            currency=str(ev.get('currency') or 'UGX').upper(),
+            status='processing', provider_status=ev.get('status'),
+            metadata={'tx_ref': attempt_ref, 'flw_id': str(flw_id)},
+        )
+        _append_payment_event(_wh_tx_id, 'webhook_received', new_status='processing',
+                              raw_payload={'tx_ref': attempt_ref, 'flw_id': str(flw_id),
+                                           'event': data.get('event', '')})
         _flw_verify_and_mark(attempt_ref, flw_id)
     return jsonify({'status': 'ok'}), 200
 
@@ -8196,6 +8395,30 @@ def pay_webhook_pesapal():
     The body is untrusted. Every notification is verified with
     GetTransactionStatus before any order or ledger change."""
     values = _pesapal_request_values()
+    # Record webhook_received event before processing (fire-and-forget)
+    _tracking_id_raw = str(values.get('OrderTrackingId')
+                           or values.get('orderTrackingId') or '')[:80]
+    _merchant_ref_raw = str(values.get('OrderMerchantReference')
+                            or values.get('orderMerchantReference') or '')[:80]
+    if _tracking_id_raw or _merchant_ref_raw:
+        try:
+            _tx_id = _upsert_payment_tx(
+                order_ref=_merchant_ref_raw or _tracking_id_raw,
+                provider='pesapal',
+                provider_ref=_tracking_id_raw or None,
+                method='pesapal',
+                amount=0.01,  # placeholder; confirmed amount comes from GetTransactionStatus
+                status='processing',
+                provider_status='webhook_received',
+                metadata={'ipn_values': {k: str(v)[:200] for k, v in values.items()}},
+            )
+            _append_payment_event(
+                _tx_id, 'webhook_received',
+                new_status='processing',
+                raw_payload={'ipn_values': {k: str(v)[:200] for k, v in values.items()}},
+            )
+        except Exception as _e:
+            print(f'pesapal webhook_received event error: {_e}')
     result = _handle_pesapal_notification(values)
     tracking_id = str(values.get('OrderTrackingId')
                       or values.get('orderTrackingId') or '')[:80]
