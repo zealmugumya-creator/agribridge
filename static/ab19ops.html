@@ -820,6 +820,13 @@
       var when=r.initiated_at?finDate(r.initiated_at):'—';
       var confirmed=r.confirmed_at?'<div class="muted" style="font-size:.7rem">✓ '+finDate(r.confirmed_at)+'</div>':'';
       var ledger=r.ledger_journal_id?'<span style="color:#17E06B;font-size:.7rem">✓ posted</span>':'<span class="muted" style="font-size:.7rem">—</span>';
+      var actions='<span class="muted" style="font-size:.7rem">—</span>';
+      if(r.status==='paid'){
+        var oref=(r.order_ref||'').replace(/'/g,"");
+        var oprov=(r.provider||'').replace(/'/g,"");
+        actions='<button class="btn sm" style="font-size:.72rem;padding:3px 8px;background:#e06b1722;color:#e06b17;border:1px solid #e06b1744" '
+          +'onclick="_txRefund(\'' +oref+'\','+Number(r.amount||0)+',\'' +oprov+'\')">↩ Refund</button>';
+      }
       return '<tr>'+
         '<td>'+when+confirmed+'</td>'+
         '<td>'+ref+pref+'</td>'+
@@ -827,11 +834,12 @@
         '<td class="num">'+amt+'</td>'+
         '<td>'+badge+'</td>'+
         '<td>'+ledger+'</td>'+
+        '<td>'+actions+'</td>'+
         '</tr>';
     }).join('');
     html+='<div class="tblwrap"><table class="fin-table"><thead><tr>'+
       '<th>Initiated</th><th>Order ref · Provider ref</th><th>Provider · Method</th>'+
-      '<th class="num">Amount</th><th>Status</th><th>Ledger</th>'+
+      '<th class="num">Amount</th><th>Status</th><th>Ledger</th><th>Action</th>'+
       '</tr></thead><tbody>'+body+'</tbody></table></div>';
     // Pagination
     var pgBtns='';
@@ -862,6 +870,32 @@
     FIN_TX.offset=Math.max(0,FIN_TX.offset+(dir*limit));
     delete FIN.cache['transactions'];
     loadFinance('transactions');
+  }
+
+  // Phase 10 — Refund dialog
+  function _txRefund(orderRef, maxAmount, provider){
+    var amtStr=prompt('Refund amount in UGX (max '+Math.floor(maxAmount)+'):',''+Math.floor(maxAmount));
+    if(!amtStr||amtStr.trim()==='') return;
+    var amt=parseFloat(amtStr);
+    if(isNaN(amt)||amt<=0){alert('Invalid amount');return;}
+    if(amt>maxAmount+0.01){alert('Amount exceeds original payment of '+Math.floor(maxAmount)+' UGX');return;}
+    var reason=prompt('Reason for refund (required):','');
+    if(!reason||reason.trim().length<3){alert('Please enter a reason (at least 3 characters)');return;}
+    if(!confirm('Issue refund of UGX '+amt.toFixed(2)+' for order '+orderRef+'?\n\nReason: '+reason+'\n\nThis will post a reversing ledger journal and cannot be undone.')) return;
+    var token=localStorage.getItem('token')||'';
+    fetch('/api/mgmt-ab19/orders/'+encodeURIComponent(orderRef)+'/refund',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({amount:amt,reason:reason.trim(),provider:provider||undefined})
+    }).then(function(r){return r.json();}).then(function(j){
+      if(j.ok){
+        alert('Refund issued ✓\nRefund ID: '+j.refund_id+(j.journal_id?'\nJournal ID: '+j.journal_id:'')+(j.ledger_error?'\nLedger warning: '+j.ledger_error:''));
+        delete FIN.cache['transactions'];
+        loadFinance('transactions');
+      } else {
+        alert('Refund failed: '+(j.error||'Unknown error'));
+      }
+    }).catch(function(e){alert('Network error: '+e);});
   }
 
   function finLedger(d){

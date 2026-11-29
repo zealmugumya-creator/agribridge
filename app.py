@@ -2156,6 +2156,220 @@ def admin_finance_transactions():
     })
 
 
+@app.route('/api/mgmt-ab19/orders/<order_id>/refund', methods=['POST'])
+def admin_refund_order(order_id):
+    """Phase 10 — Issue a refund for a paid order.
+
+    Body (JSON):
+      amount   — refund amount in UGX (required, positive)
+      reason   — human-readable reason (required, 3–500 chars)
+      provider — which provider to route reversal through
+                 (optional; defaults to the original payment provider)
+
+    Flow:
+      1. Verify admin token.
+      2. Load the order rows for order_id; derive order_ref / payment_ref.
+      3. Confirm payment_status == 'paid' and no existing completed refund
+         would over-refund.
+      4. Insert a 'refunds' row (status='requested').
+      5. Post a reversing double-entry journal:
+           debit  CUSTOMER_REFUND_PAYABLE
+           credit PROVIDER_CLEARING
+      6. Mark the refund row completed + store ledger_journal_id.
+      7. Update payment_transactions.status = 'refunded' for the tx row.
+      8. Update orders.payment_status = 'refunded'.
+      9. Append a 'refunded' payment_event.
+    10. Return the refund row id + journal id.
+    """
+    _payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+
+    admin_uid = _payload.get('sub') or _payload.get('user_id')
+
+    body = request.get_json(silent=True) or {}
+    try:
+        amount = float(body.get('amount') or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    if amount <= 0:
+        return jsonify({'error': 'amount must be a positive number'}), 400
+    reason = str(body.get('reason') or '').strip()[:500]
+    if len(reason) < 3:
+        return jsonify({'error': 'reason must be at least 3 characters'}), 400
+    provider_override = str(body.get('provider') or '').strip()[:40] or None
+
+    # ── 1. Load order rows ───────────────────────────────────────────────────
+    # order_id may be the UUID 'id' OR the payment_ref string — try both.
+    orders = supa_get('orders', {
+        'id': f'eq.{order_id}',
+        'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,status',
+    }, limit=50) or []
+    if not orders:
+        # Try by payment_ref
+        orders = supa_get('orders', {
+            'payment_ref': f'eq.{order_id}',
+            'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,status',
+        }, limit=50) or []
+    if not orders:
+        return jsonify({'error': 'order not found'}), 404
+
+    order_ref = orders[0].get('payment_ref') or order_id
+
+    # ── 2. Guard: must be paid ───────────────────────────────────────────────
+    all_paid = all(str(o.get('payment_status') or '').lower() == 'paid' for o in orders)
+    if not all_paid:
+        return jsonify({'error': 'order is not in paid status — cannot refund'}), 409
+
+    # ── 3. Guard: total refunded so far must not exceed order total ──────────
+    # finance.order_total() is imported at module level as `from services import finance`
+    try:
+        order_total = sum(float(finance.order_total(o)) for o in orders)
+    except Exception:
+        order_total = sum(
+            float(o.get('total_price') or o.get('total_amount') or 0)
+            for o in orders
+        )
+
+    # Sum existing completed refunds for this order_ref
+    existing_refunds = supa_get('refunds', {
+        'order_ref': f'eq.{order_ref}',
+        'status': 'eq.completed',
+        'select': 'amount',
+    }, limit=200) or []
+    already_refunded = sum(float(r.get('amount') or 0) for r in existing_refunds)
+    if already_refunded + amount > order_total + 0.01:  # 1-cent tolerance
+        return jsonify({
+            'error': (
+                f'refund of {amount:.2f} would exceed order total {order_total:.2f} '
+                f'(already refunded: {already_refunded:.2f})'
+            ),
+        }), 409
+
+    # ── 4. Find original payment_transactions row ────────────────────────────
+    tx_rows = supa_get('payment_transactions', {
+        'order_ref': f'eq.{order_ref}',
+        'status': 'eq.paid',
+        'select': 'id,provider,method',
+        'order': 'confirmed_at.desc',
+    }, limit=1) or []
+    tx_row = tx_rows[0] if tx_rows else {}
+    tx_id = tx_row.get('id')
+    provider = provider_override or tx_row.get('provider') or 'manual'
+
+    # ── 5. Insert refunds row (status = requested) ───────────────────────────
+    refund_row = {
+        'order_ref':     order_ref,
+        'requested_by':  admin_uid,
+        'amount':        amount,
+        'currency':      'UGX',
+        'reason':        reason,
+        'provider':      provider,
+        'status':        'requested',
+        'metadata':      {'initiated_by': 'admin_ui', 'order_total': order_total},
+    }
+    if tx_id:
+        refund_row['transaction_id'] = str(tx_id)
+
+    inserted_refund = supa_insert('refunds', refund_row)
+    if not inserted_refund or not isinstance(inserted_refund, list) or not inserted_refund[0].get('id'):
+        return jsonify({'error': 'could not create refund record'}), 500
+    refund_id = inserted_refund[0]['id']
+
+    # ── 6. Post reversing ledger journal ─────────────────────────────────────
+    # debit  CUSTOMER_REFUND_PAYABLE  (liability being discharged)
+    # credit PROVIDER_CLEARING        (asset going out)
+    refund_ref = f'refund:{refund_id}'
+    journal_id = None
+    ledger_error = None
+    try:
+        journal_lines = [
+            {
+                'account': ledger.ACCOUNT_CUSTOMER_REFUND_PAYABLE,
+                'side': 'debit',
+                'amount': f'{amount:.2f}',
+                'memo': f'refund: {reason[:80]}',
+            },
+            {
+                'account': ledger.ACCOUNT_PROVIDER_CLEARING,
+                'side': 'credit',
+                'amount': f'{amount:.2f}',
+                'memo': f'refund disbursed via {provider}',
+            },
+        ]
+        rpc_result = supabase.rpc('post_journal', {
+            'p_reference':   refund_ref,
+            'p_kind':        'customer_refund',
+            'p_description': f'Refund {amount:.2f} UGX for {order_ref}: {reason[:120]}',
+            'p_lines':       journal_lines,
+            'p_payment_ref': order_ref,
+            'p_actor':       admin_uid,
+            'p_metadata':    {
+                'refund_id': str(refund_id),
+                'order_ref': order_ref,
+                'provider':  provider,
+                'amount':    f'{amount:.2f}',
+            },
+            'p_currency':    'UGX',
+        })
+        if getattr(rpc_result, 'ok', False):
+            data = getattr(rpc_result, 'data', None)
+            if isinstance(data, list) and data:
+                data = data[0]
+            journal_id = str(data) if isinstance(data, str) and data else None
+    except Exception as _le:
+        ledger_error = str(_le)[:200]
+        log.warning('refund.ledger_failed', refund_id=refund_id, error=ledger_error)
+
+    # ── 7. Mark refund row completed ─────────────────────────────────────────
+    refund_patch = {
+        'status':       'completed',
+        'approved_by':  admin_uid,
+        'completed_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    if journal_id:
+        refund_patch['ledger_journal_id'] = journal_id
+    supa_update('refunds', refund_patch, 'id', refund_id)
+
+    # ── 8. Update payment_transactions to refunded ───────────────────────────
+    if tx_id:
+        try:
+            supa_update('payment_transactions', {'status': 'refunded'}, 'id', tx_id)
+            _append_payment_event(
+                tx_id, 'refunded',
+                new_status='refunded',
+                actor=admin_uid,
+                raw_payload={
+                    'refund_id':  str(refund_id),
+                    'amount':     amount,
+                    'reason':     reason,
+                    'journal_id': journal_id,
+                },
+            )
+        except Exception as _pe:
+            log.warning('refund.tx_update_failed', error=str(_pe)[:200])
+
+    # ── 9. Update orders.payment_status = refunded ───────────────────────────
+    try:
+        for o in orders:
+            oid = o.get('id')
+            if oid:
+                supa_update('orders', {'payment_status': 'refunded'}, 'id', oid)
+    except Exception as _oe:
+        log.warning('refund.orders_update_failed', error=str(_oe)[:200])
+
+    return jsonify({
+        'ok': True,
+        'refund_id':   str(refund_id),
+        'journal_id':  journal_id,
+        'ledger_error': ledger_error,
+        'amount':      amount,
+        'currency':    'UGX',
+        'order_ref':   order_ref,
+        'status':      'completed',
+    })
+
+
 @app.route('/api/mgmt-ab19/finance/reports', methods=['GET'])
 def admin_finance_reports():
     _payload, err = verify_token(required_role='admin')
