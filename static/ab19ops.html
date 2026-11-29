@@ -362,7 +362,7 @@
   var SVC_STATUSES = ['pending','confirmed','completed','rejected','cancelled'];
   var editState = null; // {table, id, isNew}
   var FIN = { view:'overview', cache:{}, errors:{}, loading:false, report:{ from:'', to:'' } };
-  var FIN_VIEWS = [['overview','Overview'],['ledger','Ledger'],['farmers','Farmer settlements'],['transporters','Transporter settlements'],['reconciliation','Reconciliation'],['recurring','Recurring'],['reports','Reports']];
+  var FIN_VIEWS = [['overview','Overview'],['ledger','Ledger'],['transactions','Transactions'],['farmers','Farmer settlements'],['transporters','Transporter settlements'],['reconciliation','Reconciliation'],['recurring','Recurring'],['reports','Reports']];
 
   function h(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
   function fmt(n){return 'UGX '+(Number(n)||0).toLocaleString('en-UG');}
@@ -682,7 +682,7 @@
     if(!FIN_VIEWS.some(function(v){return v[0]===view;})) view='overview';
     FIN.view=view; FIN.loading=true; FIN.errors[view]=null;
     renderFinance();
-    var paths={overview:'/api/mgmt-ab19/finance/overview',ledger:'/api/mgmt-ab19/finance/journals?limit=100',farmers:'/api/mgmt-ab19/finance/farmer-settlements',transporters:'/api/mgmt-ab19/finance/transporter-settlements',reconciliation:'/api/mgmt-ab19/finance/reconciliation',recurring:'/api/mgmt-ab19/finance/recurring',reports:'/api/mgmt-ab19/finance/reports'};
+    var paths={overview:'/api/mgmt-ab19/finance/overview',ledger:'/api/mgmt-ab19/finance/journals?limit=100',transactions:'/api/mgmt-ab19/finance/transactions',farmers:'/api/mgmt-ab19/finance/farmer-settlements',transporters:'/api/mgmt-ab19/finance/transporter-settlements',reconciliation:'/api/mgmt-ab19/finance/reconciliation',recurring:'/api/mgmt-ab19/finance/recurring',reports:'/api/mgmt-ab19/finance/reports'};
     var path=paths[view];
     if(view==='reports'){
       var q=[];
@@ -690,10 +690,21 @@
       if(FIN.report.to) q.push('to='+encodeURIComponent(FIN.report.to));
       if(q.length) path+='?'+q.join('&');
     }
+    if(view==='transactions'){
+      var q=[];
+      if(FIN_TX.status)   q.push('status='+encodeURIComponent(FIN_TX.status));
+      if(FIN_TX.provider) q.push('provider='+encodeURIComponent(FIN_TX.provider));
+      if(FIN_TX.from)     q.push('from='+encodeURIComponent(FIN_TX.from));
+      if(FIN_TX.to)       q.push('to='+encodeURIComponent(FIN_TX.to));
+      if(FIN_TX.q)        q.push('q='+encodeURIComponent(FIN_TX.q));
+      if(FIN_TX.offset)   q.push('offset='+FIN_TX.offset);
+      if(q.length) path+='?'+q.join('&');
+    }
     try{
       var d=await api(path);
       if(!d) throw new Error('The server returned no data.');
-      if(d.error) throw new Error(d.error+(d.fix?' — '+d.fix:''));
+      // transactions view renders its own error state (e.g. table_not_found)
+      if(d.error && view!=='transactions') throw new Error(d.error+(d.fix?' — '+d.fix:''));
       FIN.cache[view]=d;
     }catch(e){ FIN.errors[view]=(e&&e.message)?e.message:'Could not load finance data.'; }
     FIN.loading=false;
@@ -714,6 +725,7 @@
     if(!d){ setPanel(html+'<div class="loading">Loading…</div>'); return; }
     if(v==='overview') html+=finOverview(d);
     else if(v==='ledger') html+=finLedger(d);
+    else if(v==='transactions') html+=finTransactions(d);
     else if(v==='farmers') html+=finFarmers(d);
     else if(v==='transporters') html+=finTransporters(d);
     else if(v==='reconciliation') html+=finReconciliation(d);
@@ -754,6 +766,102 @@
     }
     html+='<div class="fin-note" style="margin-top:12px">Transporter payables and delivery revenue stay blank until the database stores an agreed transporter charge and a separate delivery fee. They are not zero.</div>';
     return html;
+  }
+
+  // ── Transactions sub-view (Phase 9) ────────────────────────────────────────
+  var FIN_TX = { status:'', provider:'', q:'', from:'', to:'', offset:0 };
+
+  function finTransactions(d){
+    if(d.code==='table_not_found'){
+      return '<div class="fin-note"><strong>payment_transactions table not found.</strong><br>'+(d.fix?h(d.fix):'Run migration 0035 in Supabase SQL Editor.')+'</div>';
+    }
+    if(d.error){
+      return '<div class="fin-note"><strong>Error:</strong> '+h(d.error)+'</div>';
+    }
+    var s=d.summary||{}, bs=s.by_status||{}, bp=s.by_provider||{};
+    // KPI strip
+    var html='<div class="fin-kpis">'+
+      finKpi('Total paid (this page)', finMoney(s.total_paid_amount||0), '')+
+      finKpi('Paid', bs.paid||0, 'transactions')+
+      finKpi('Initiated / processing', (bs.initiated||0)+(bs.processing||0), 'in progress')+
+      finKpi('Failed', bs.failed||0, 'transactions')+
+      '</div>';
+    // Filter bar
+    html+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 8px">'+
+      '<input id="txSearch" type="text" placeholder="Search order ref or provider ref…" value="'+h(FIN_TX.q)+'" style="flex:1;min-width:160px;padding:7px 10px;border:1px solid var(--border,#333);border-radius:8px;background:var(--bg2,#1a1a1a);color:inherit;font-size:.85rem" onkeydown="if(event.key===\'Enter\')_txApplyFilters()">'+
+      '<select id="txStatus" onchange="_txApplyFilters()" style="padding:7px 8px;border:1px solid var(--border,#333);border-radius:8px;background:var(--bg2,#1a1a1a);color:inherit;font-size:.85rem">'+
+        '<option value="">All statuses</option>'+
+        ['initiated','processing','paid','failed','cancelled','refunded'].map(function(s){return '<option value="'+s+'"'+(FIN_TX.status===s?' selected':'')+'>'+s+'</option>';}).join('')+
+      '</select>'+
+      '<select id="txProvider" onchange="_txApplyFilters()" style="padding:7px 8px;border:1px solid var(--border,#333);border-radius:8px;background:var(--bg2,#1a1a1a);color:inherit;font-size:.85rem">'+
+        '<option value="">All providers</option>'+
+        ['pesapal','flutterwave','africas_talking','manual','cash','bank'].map(function(p){return '<option value="'+p+'"'+(FIN_TX.provider===p?' selected':'')+'>'+p+'</option>';}).join('')+
+      '</select>'+
+      '<input id="txFrom" type="date" value="'+h(FIN_TX.from)+'" title="From date" onchange="_txApplyFilters()" style="padding:7px 8px;border:1px solid var(--border,#333);border-radius:8px;background:var(--bg2,#1a1a1a);color:inherit;font-size:.85rem">'+
+      '<input id="txTo" type="date" value="'+h(FIN_TX.to)+'" title="To date" onchange="_txApplyFilters()" style="padding:7px 8px;border:1px solid var(--border,#333);border-radius:8px;background:var(--bg2,#1a1a1a);color:inherit;font-size:.85rem">'+
+      '<button class="btn sm" onclick="_txApplyFilters()">Filter</button>'+
+      '</div>';
+    // Table
+    if(!d.rows||!d.rows.length){
+      html+='<div class="fin-note ok">No transactions match the current filters.</div>';
+      return html;
+    }
+    var statusColors={'paid':'#17E06B','failed':'#e06b17','initiated':'#aaa','processing':'#e0c317','cancelled':'#888','refunded':'#4fa3e0'};
+    var body=d.rows.map(function(r){
+      var sc=statusColors[r.status]||'#ccc';
+      var badge='<span style="display:inline-block;padding:2px 7px;border-radius:6px;font-size:.72rem;font-weight:700;background:'+sc+'22;color:'+sc+'">'+h(r.status)+'</span>';
+      var provBadge='<span style="font-size:.8rem">'+h(r.provider)+'</span>'+(r.method&&r.method!==r.provider?'<div class="muted" style="font-size:.7rem">'+h(r.method)+'</div>':'');
+      var amt='<span style="font-weight:700">'+finMoney(r.amount)+'</span>';
+      if(r.provider_amount&&Number(r.provider_amount)!==Number(r.amount)){
+        amt+='<div class="muted" style="font-size:.7rem">Provider: '+finMoney(r.provider_amount)+'</div>';
+      }
+      var ref='<code style="font-size:.78rem">'+h((r.order_ref||'').slice(0,20))+'</code>';
+      var pref=r.provider_ref?'<div class="muted" style="font-size:.7rem">'+h(r.provider_ref.slice(0,24))+'</div>':'';
+      var when=r.initiated_at?finDate(r.initiated_at):'—';
+      var confirmed=r.confirmed_at?'<div class="muted" style="font-size:.7rem">✓ '+finDate(r.confirmed_at)+'</div>':'';
+      var ledger=r.ledger_journal_id?'<span style="color:#17E06B;font-size:.7rem">✓ posted</span>':'<span class="muted" style="font-size:.7rem">—</span>';
+      return '<tr>'+
+        '<td>'+when+confirmed+'</td>'+
+        '<td>'+ref+pref+'</td>'+
+        '<td>'+provBadge+'</td>'+
+        '<td class="num">'+amt+'</td>'+
+        '<td>'+badge+'</td>'+
+        '<td>'+ledger+'</td>'+
+        '</tr>';
+    }).join('');
+    html+='<div class="tblwrap"><table class="fin-table"><thead><tr>'+
+      '<th>Initiated</th><th>Order ref · Provider ref</th><th>Provider · Method</th>'+
+      '<th class="num">Amount</th><th>Status</th><th>Ledger</th>'+
+      '</tr></thead><tbody>'+body+'</tbody></table></div>';
+    // Pagination
+    var pgBtns='';
+    if(FIN_TX.offset>0){
+      pgBtns+='<button class="btn sm" onclick="_txPage(-1)">← Previous</button> ';
+    }
+    if(d.has_more){
+      pgBtns+='<button class="btn sm" onclick="_txPage(1)">Next →</button>';
+    }
+    if(pgBtns) html+='<div style="margin-top:10px;text-align:right">'+pgBtns+'</div>';
+    html+='<div class="fin-note" style="margin-top:10px">Showing '+d.count+' transaction(s). Rows are recorded by app.py Phase 4; only payments processed after the Phase 4 deploy appear here.</div>';
+    return html;
+  }
+
+  function _txApplyFilters(){
+    FIN_TX.q        = (document.getElementById('txSearch')  ||{}).value||'';
+    FIN_TX.status   = (document.getElementById('txStatus')  ||{}).value||'';
+    FIN_TX.provider = (document.getElementById('txProvider')||{}).value||'';
+    FIN_TX.from     = (document.getElementById('txFrom')    ||{}).value||'';
+    FIN_TX.to       = (document.getElementById('txTo')      ||{}).value||'';
+    FIN_TX.offset   = 0;
+    delete FIN.cache['transactions'];
+    loadFinance('transactions');
+  }
+
+  function _txPage(dir){
+    var limit=100;
+    FIN_TX.offset=Math.max(0,FIN_TX.offset+(dir*limit));
+    delete FIN.cache['transactions'];
+    loadFinance('transactions');
   }
 
   function finLedger(d){

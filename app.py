@@ -2053,6 +2053,109 @@ def admin_finance_recurring():
     })
 
 
+@app.route('/api/mgmt-ab19/finance/transactions', methods=['GET'])
+def admin_finance_transactions():
+    """Paginated payment_transactions list for the admin payment centre.
+
+    Query params:
+      status   — filter by status (e.g. paid, failed, initiated)
+      provider — filter by provider (e.g. pesapal, flutterwave)
+      from     — YYYY-MM-DD start of initiated_at range
+      to       — YYYY-MM-DD end of initiated_at range
+      q        — free-text search on order_ref or provider_ref
+      limit    — 1–200 (default 100)
+      offset   — integer offset for pagination (default 0)
+    """
+    _payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+
+    try:
+        limit  = min(max(int(request.args.get('limit',  '100')), 1), 200)
+        offset = max(int(request.args.get('offset', '0')), 0)
+    except (TypeError, ValueError):
+        limit, offset = 100, 0
+
+    filters = {'order': 'initiated_at.desc'}
+
+    status   = (request.args.get('status')   or '').strip()
+    provider = (request.args.get('provider') or '').strip()
+    q        = (request.args.get('q')        or '').strip()[:100]
+    date_from = (request.args.get('from') or '').strip()
+    date_to   = (request.args.get('to')   or '').strip()
+
+    if status:
+        filters['status'] = f'eq.{status}'
+    if provider:
+        filters['provider'] = f'eq.{provider}'
+    if date_from:
+        try:
+            datetime.date.fromisoformat(date_from)
+            filters['initiated_at'] = f'gte.{date_from}T00:00:00'
+        except ValueError:
+            return jsonify({'error': 'from must be YYYY-MM-DD'}), 400
+    if date_to:
+        try:
+            datetime.date.fromisoformat(date_to)
+            filters['initiated_at'] = (
+                filters.get('initiated_at', '') +
+                (f'&initiated_at=lte.{date_to}T23:59:59' if 'initiated_at' in filters
+                 else f'lte.{date_to}T23:59:59')
+            )
+        except ValueError:
+            return jsonify({'error': 'to must be YYYY-MM-DD'}), 400
+
+    # Free-text: PostgREST OR filter on order_ref + provider_ref
+    if q:
+        escaped = q.replace('"', '')
+        filters['or'] = f'(order_ref.ilike.*{escaped}*,provider_ref.ilike.*{escaped}*)'
+
+    try:
+        rows = supa_get(
+            'payment_transactions',
+            {**filters,
+             'select': 'id,order_ref,provider,provider_ref,method,amount,currency,'
+                       'status,provider_status,provider_amount,confirmed_at,'
+                       'initiated_at,buyer_id,ledger_journal_id,metadata'},
+            limit=limit,
+            offset=offset,
+        ) or []
+    except Exception as _e:
+        missing = any(t in str(_e) for t in ('42P01', 'does not exist', 'PGRST205'))
+        return jsonify({
+            'error': 'payment_transactions table not found' if missing
+                     else 'Could not read transactions',
+            'code': 'table_not_found' if missing else 'read_failed',
+            'detail': str(_e),
+            'fix': ('Run supabase/migrations/0035_payment_transactions.up.sql '
+                    'in Supabase → SQL Editor, then reload.') if missing else None,
+        }), 503
+
+    # Aggregate summary counts from the returned page
+    total_paid = sum(float(r.get('amount') or 0) for r in rows if r.get('status') == 'paid')
+    by_status = {}
+    by_provider = {}
+    for r in rows:
+        s = r.get('status') or 'unknown'
+        p = r.get('provider') or 'unknown'
+        by_status[s]    = by_status.get(s, 0) + 1
+        by_provider[p]  = by_provider.get(p, 0) + 1
+
+    return jsonify({
+        'currency': 'UGX',
+        'count': len(rows),
+        'offset': offset,
+        'limit': limit,
+        'has_more': len(rows) == limit,
+        'summary': {
+            'total_paid_amount': total_paid,
+            'by_status': by_status,
+            'by_provider': by_provider,
+        },
+        'rows': rows,
+    })
+
+
 @app.route('/api/mgmt-ab19/finance/reports', methods=['GET'])
 def admin_finance_reports():
     _payload, err = verify_token(required_role='admin')
