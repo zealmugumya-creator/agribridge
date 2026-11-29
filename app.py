@@ -1782,6 +1782,7 @@ def admin_finance_farmer_settlements():
 
 
 @app.route('/api/mgmt-ab19/payouts/<payout_id>/settle', methods=['POST'])
+@rate_limit(max_req=10, window=300)
 def admin_settle_payout(payout_id):
     """Settle a pending farmer payout against an operator-verified transfer.
 
@@ -2054,6 +2055,7 @@ def admin_finance_recurring():
 
 
 @app.route('/api/mgmt-ab19/finance/transactions', methods=['GET'])
+@rate_limit(max_req=60, window=60)
 def admin_finance_transactions():
     """Paginated payment_transactions list for the admin payment centre.
 
@@ -2105,10 +2107,13 @@ def admin_finance_transactions():
         except ValueError:
             return jsonify({'error': 'to must be YYYY-MM-DD'}), 400
 
-    # Free-text: PostgREST OR filter on order_ref + provider_ref
+    # Free-text: PostgREST OR filter on order_ref + provider_ref.
+    # Strip all PostgREST operator characters to prevent filter injection.
     if q:
-        escaped = q.replace('"', '')
-        filters['or'] = f'(order_ref.ilike.*{escaped}*,provider_ref.ilike.*{escaped}*)'
+        import re as _re
+        escaped = _re.sub(r'[^\w\-]', '', q)  # allow word chars and hyphens only
+        if escaped:
+            filters['or'] = f'(order_ref.ilike.*{escaped}*,provider_ref.ilike.*{escaped}*)'
 
     try:
         rows = supa_get(
@@ -2157,6 +2162,7 @@ def admin_finance_transactions():
 
 
 @app.route('/api/mgmt-ab19/orders/<order_id>/refund', methods=['POST'])
+@rate_limit(max_req=10, window=300)
 def admin_refund_order(order_id):
     """Phase 10 — Issue a refund for a paid order.
 
@@ -2203,13 +2209,13 @@ def admin_refund_order(order_id):
     # order_id may be the UUID 'id' OR the payment_ref string — try both.
     orders = supa_get('orders', {
         'id': f'eq.{order_id}',
-        'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,status',
+        'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,buyer_phone,status',
     }, limit=50) or []
     if not orders:
         # Try by payment_ref
         orders = supa_get('orders', {
             'payment_ref': f'eq.{order_id}',
-            'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,status',
+            'select': 'id,payment_ref,payment_status,total_amount,total_price,buyer_id,buyer_phone,status',
         }, limit=50) or []
     if not orders:
         return jsonify({'error': 'order not found'}), 404
@@ -2358,6 +2364,44 @@ def admin_refund_order(order_id):
     except Exception as _oe:
         log.warning('refund.orders_update_failed', error=str(_oe)[:200])
 
+    # ── 10. Notify buyer of refund ───────────────────────────────────────────
+    try:
+        buyer_id = orders[0].get('buyer_id') if orders else None
+        buyer_phone = str(orders[0].get('buyer_phone') or '').strip() if orders else ''
+        if buyer_id:
+            NOTIFY.enqueue(
+                channel='in_app',
+                audience='user',
+                recipient=buyer_id,
+                event_type='payment.refunded',
+                severity='info',
+                title='↩ Refund Issued',
+                body=(
+                    f'A refund of UGX {int(amount):,} for order {order_ref} has been processed. '
+                    f'Reason: {reason[:120]}. '
+                    f'Please allow 3–5 business days for the funds to appear.'
+                ),
+                payload={'order_ref': order_ref, 'amount': amount,
+                         'currency': 'UGX', 'refund_id': str(refund_id)},
+                dedupe_key=f'refund_issued:{refund_id}',
+            )
+        if buyer_phone and at_sms:
+            try:
+                at_sms.send(
+                    message=(
+                        f"AgriBridge: Refund processed!\n"
+                        f"Order {order_ref} — UGX {int(amount):,} refunded.\n"
+                        f"Funds arrive in 3-5 business days. Ref: {str(refund_id)[:8]}"
+                    ),
+                    recipients=[buyer_phone],
+                    sender_id=AT_SMS_SENDER,
+                )
+            except Exception as _rsms_e:
+                log.warning('refund.buyer_sms_failed',
+                            phone=buyer_phone, error=str(_rsms_e)[:200])
+    except Exception as _rne:
+        log.warning('refund.notify_failed', error=type(_rne).__name__)
+
     return jsonify({
         'ok': True,
         'refund_id':   str(refund_id),
@@ -2371,6 +2415,7 @@ def admin_refund_order(order_id):
 
 
 @app.route('/api/mgmt-ab19/finance/reports', methods=['GET'])
+@rate_limit(max_req=20, window=60)
 def admin_finance_reports():
     _payload, err = verify_token(required_role='admin')
     if err:
@@ -8231,11 +8276,12 @@ def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
             )
             paid_rows = supa_get('orders', {
                 'payment_ref': f'eq.{tx_ref}',
-                'select': 'buyer_id,payment_ref,tracking_code',
+                'select': 'buyer_id,buyer_phone,payment_ref,tracking_code',
             }, limit=1) or []
             if paid_rows:
                 pr = paid_rows[0]
                 b_id = pr.get('buyer_id')
+                b_phone = str(pr.get('buyer_phone') or '').strip()
                 o_ref = pr.get('payment_ref') or tx_ref
                 if b_id:
                     NOTIFY.enqueue(
@@ -8252,6 +8298,20 @@ def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
                         payload={'order_ref': o_ref, 'amount': amt, 'currency': currency},
                         dedupe_key=f'payment_confirmed:{tx_ref}',
                     )
+                if b_phone and at_sms:
+                    try:
+                        at_sms.send(
+                            message=(
+                                f"AgriBridge: Payment received!\n"
+                                f"Order {o_ref} — UGX {int(amt):,} confirmed.\n"
+                                f"Your order is being processed. Thank you!"
+                            ),
+                            recipients=[b_phone],
+                            sender_id=AT_SMS_SENDER,
+                        )
+                    except Exception as _sms_e:
+                        log.warning('payment.buyer_sms_failed',
+                                    phone=b_phone, error=str(_sms_e)[:200])
         except Exception as _pne:
             log.warning('payment.notify_failed', error=type(_pne).__name__)
         _send_payment_receipt(tx_ref)
@@ -8418,6 +8478,7 @@ def pay_card_validate():
 
 
 @app.route('/api/pay/webhook/flutterwave', methods=['POST'])
+@rate_limit(max_req=120, window=60)
 def pay_webhook_flw():
     # Only trust calls carrying the secret hash we configured in the FLW dashboard.
     sig = request.headers.get('verif-hash', '')
@@ -8707,6 +8768,7 @@ def pay_pesapal_callback():
 
 
 @app.route('/api/pay/webhook/pesapal', methods=['GET', 'POST'])
+@rate_limit(max_req=120, window=60)
 def pay_webhook_pesapal():
     """Pesapal IPN endpoint; acknowledges with the JSON shape Pesapal expects.
 
