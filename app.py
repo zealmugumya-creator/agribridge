@@ -3295,6 +3295,7 @@ def create_order():
 
     return jsonify({
         'ok': True, 'order_ref': result.order_ref,
+        'order_id': result.order_id,
         'tracking_code': result.tracking_code, 'total_price': result.total_price,
         'items': result.items, 'status': 'pending', 'payment_status': 'unpaid',
     }), 201

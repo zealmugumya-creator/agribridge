@@ -28,6 +28,7 @@ log = get_logger(__name__)
 class OrderResult:
     ok: bool
     order_ref: str = ""
+    order_id: str = ""        # UUID of the first (or only) order row
     tracking_code: str = ""
     total_price: float = 0.0
     items: list = field(default_factory=list)
@@ -105,8 +106,14 @@ class OrderService:
 
         data = res.data if isinstance(res.data, dict) else {}
         order_ref = data.get("order_ref", "")
+        # order_id: the SP may return a single id or a list of row ids
+        _raw_id = data.get("order_id") or data.get("id") or ""
+        if isinstance(_raw_id, list):
+            _raw_id = _raw_id[0] if _raw_id else ""
+        order_id = str(_raw_id)
         result = OrderResult(
             ok=True, order_ref=order_ref,
+            order_id=order_id,
             tracking_code=data.get("tracking_code", ""),
             total_price=float(data.get("total_price") or 0),
             items=data.get("items", []),
