@@ -18965,16 +18965,7 @@ function injectAuthLangPicker(modalContentId, pickerId) {
   target.appendChild(div.firstElementChild);
 }
 
-// Inject into login, register, forgot password modals when they open
-var _origOpenModal = window.openModal;
-window.openModal = function(id) {
-  if (typeof _origOpenModal === 'function') _origOpenModal.apply(this, arguments);
-  setTimeout(function() {
-    if (id === 'loginModal')    injectAuthLangPicker('loginModalInner',   'loginLangPicker');
-    if (id === 'registerModal') injectAuthLangPicker('registerModalInner','registerLangPicker');
-    if (id === 'forgotPwdModal')injectAuthLangPicker('forgotPwdModalInner','forgotLangPicker');
-  }, 50);
-};
+// Auth lang pills removed.
 
 // Save lang preference to user profile after login
 document.addEventListener('DOMContentLoaded', function() {
