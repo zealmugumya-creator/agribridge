@@ -12987,16 +12987,23 @@ function setLang(code){ localStorage.setItem('ab_lang',code); closeModal('langMo
 var _setScreen='home';
 /* Language registry — code, English name, native name, RTL, status */
 var _LANG_REGISTRY=[
-  {code:'en', en:'English',       native:'English',      flag:'🇬🇧', rtl:false, status:'full'},
-  {code:'lg', en:'Luganda',       native:'Oluganda',     flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'rn', en:'Runyankole',    native:'Orunyankore',  flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'rk', en:'Rukiga',        native:'Orikiga',      flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'ls', en:'Lusoga',        native:'Olusoga',      flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'ac', en:'Acholi',        native:'Lwo',          flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'sw', en:'Kiswahili',     native:'Kiswahili',    flag:'🌍', rtl:false, status:'partial'},
-  {code:'rw', en:'Kinyarwanda',   native:'Ikinyarwanda', flag:'🇷🇼', rtl:false, status:'partial'},
-  {code:'fr', en:'French',        native:'Français',     flag:'🇫🇷', rtl:false, status:'partial'},
-  {code:'ar', en:'Arabic',        native:'العربية',      flag:'🇸🇦', rtl:true,  status:'partial'},
+  {code:'en', en:'English',    native:'English',       flag:'🇬🇧', rtl:false, status:'full'},
+  {code:'lg', en:'Luganda',    native:'Oluganda',      flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'rn', en:'Runyankole', native:'Orunyankore',   flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'rk', en:'Rukiga',     native:'Orikiga',       flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'ls', en:'Lusoga',     native:'Olusoga',       flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'ac', en:'Acholi',     native:'Lwo',           flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'lb', en:'Lugbara',    native:'Lugbara',       flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'nk', en:'Langi',      native:'Leb-Lango',     flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'sw', en:'Kiswahili',  native:'Kiswahili',     flag:'🌍', rtl:false, status:'partial'},
+  {code:'rw', en:'Kinyarwanda',native:'Ikinyarwanda',  flag:'🇷🇼', rtl:false, status:'partial'},
+  {code:'rn2',en:'Kirundi',    native:'Ikirundi',      flag:'🇧🇮', rtl:false, status:'partial'},
+  {code:'am', en:'Amharic',    native:'አማርኛ', flag:'🇪🇹', rtl:false, status:'partial'},
+  {code:'so', en:'Somali',     native:'Soomaali',      flag:'🇸🇴', rtl:false, status:'partial'},
+  {code:'ny', en:'Chichewa',   native:'Chichewa',      flag:'🇲🇼', rtl:false, status:'partial'},
+  {code:'ln', en:'Lingala',    native:'Lingála',  flag:'🇨🇩', rtl:false, status:'partial'},
+  {code:'fr', en:'French',     native:'Français', flag:'🇫🇷', rtl:false, status:'partial'},
+  {code:'ar', en:'Arabic',     native:'العربية', flag:'🇸🇦', rtl:true, status:'partial'},
 ];
 var _LANGS=_LANG_REGISTRY.map(function(l){return [l.code, l.flag+' '+l.en];});
 var _ROLE_LABELS={farmer:'🌾 Farmer (I sell produce)',vendor:'🛒 Buyer (I buy produce)',hotel:'🏨 Hotel / Restaurant (B2B)',supplier:'🏪 Supplier (I sell farm inputs)',exporter:'🌍 Exporter / Trading Co. (I sell across borders)'};
