@@ -151,6 +151,16 @@ PESAPAL_SECRET   = os.environ.get('PESAPAL_CONSUMER_SECRET', '')
 PESAPAL_ENV      = os.environ.get('PESAPAL_ENV', 'sandbox').strip().lower()
 PESAPAL_IPN_ID   = os.environ.get('PESAPAL_IPN_ID', '').strip()
 MTN_MOMO_KEY     = os.environ.get('MTN_MOMO_SUBSCRIPTION_KEY', '')
+# MTN MoMo Direct API (Collection) — set all three in Render env vars
+MTN_MOMO_SUB_KEY = os.environ.get('MTN_MOMO_SUBSCRIPTION_KEY', '')
+MTN_MOMO_API_USER = os.environ.get('MTN_MOMO_API_USER', '')   # UUID from CreateApiUser
+MTN_MOMO_API_KEY  = os.environ.get('MTN_MOMO_API_KEY',  '')   # from CreateApiKey
+MTN_MOMO_ENV      = os.environ.get('MTN_MOMO_ENV', 'sandbox') # 'sandbox' or 'production'
+MTN_MOMO_MERCHANT_ID = '20983698'                              # your MoMoPay Merchant ID
+# Airtel Money Direct API — set after Airtel approves your app
+AIRTEL_CLIENT_ID     = os.environ.get('AIRTEL_CLIENT_ID', '')
+AIRTEL_CLIENT_SECRET = os.environ.get('AIRTEL_CLIENT_SECRET', '')
+AIRTEL_MERCHANT_CODE = 'GFMKEG82'  # your Airtel merchant code
 PUBLIC_BASE_URL  = SETTINGS.public_base_url
 # Pesapal must reach the Flask API directly. The marketing site is a static
 # Worker that does not proxy /api, so the default is the Render service.
@@ -225,6 +235,7 @@ _LEGAL_EXEMPT_ENDPOINTS = frozenset({
     'crop_doctor', 'ai_chat', 'track_shipment', 'contact_message', 'activity_event',
     'trigger_matching', 'supabase_table_hook', 'pay_providers', 'vapid_public_key',
     'pay_webhook_flw', 'pay_pesapal_callback', 'pay_webhook_pesapal',
+    'pay_webhook_mtn_momo', 'pay_webhook_airtel_momo',
     'legal_manifest', 'legal_status', 'legal_accept', 'legal_sync_signup', 'legal_history',
     'marketing_consent', 'privacy_requests', 'delete_account',
     'get_account_type', 'choose_account_type', 'update_user_profile',
@@ -7466,9 +7477,11 @@ def _enabled_providers():
         'card':        _direct_card_ready(),  # on-page card form (opt-in, PCI DSS scope)
         'pesapal':     bool(PESAPAL_KEY and PESAPAL_SECRET),
         'bank':        True,   # offline bank transfer — verified by an admin, never auto-marked
-        'mtn_momo':    bool(MTN_MOMO_KEY),
-        'momo':        at_momo_live,   # AT mobile checkout push (MTN MoMo)
-        'airtel':      at_momo_live,   # AT mobile checkout push (Airtel Money)
+        'mtn_momo':         bool(MTN_MOMO_KEY),
+        'momo':             at_momo_live,   # AT mobile checkout push (MTN MoMo)
+        'airtel':           at_momo_live,   # AT mobile checkout push (Airtel Money)
+        'mtn_momo_direct':  bool(MTN_MOMO_SUB_KEY and MTN_MOMO_API_USER and MTN_MOMO_API_KEY),
+        'airtel_momo_direct': bool(AIRTEL_CLIENT_ID and AIRTEL_CLIENT_SECRET),
     }
 
 
@@ -7536,6 +7549,12 @@ def pay_initiate():
     if provider in ('flw_momo_mtn', 'flw_momo_airtel'):
         return _flw_momo_initiate(order_ref, amount, email, phone,
                                   'MTN' if provider.endswith('mtn') else 'AIRTEL')
+    if provider == 'mtn_momo_direct':
+        # Direct MTN MoMo Collection API (USSD push)
+        return _mtn_momo_initiate(order_ref, amount, phone)
+    if provider == 'airtel_momo_direct':
+        # Direct Airtel Money Collection API (USSD push)
+        return _airtel_momo_initiate(order_ref, amount, phone)
     if provider in ('momo', 'airtel', 'mtn_momo', 'mobile_money'):
         # Africa's Talking mobile money collection (USSD push to buyer's phone)
         return _at_momo_initiate(order_ref, amount, phone, provider)
@@ -7920,6 +7939,207 @@ def _at_momo_initiate(order_ref, amount, phone, provider='momo'):
     except Exception as e:
         print(f"AT momo initiate error: {e}")
         return jsonify({'ok': False, 'error': 'Mobile money gateway unavailable', 'fallback': 'manual'}), 200
+
+
+def _mtn_momo_get_token():
+    """Get a Bearer token from MTN MoMo Collection API."""
+    if not (MTN_MOMO_API_USER and MTN_MOMO_API_KEY):
+        return None, 'MTN_MOMO_API_USER and MTN_MOMO_API_KEY not set'
+    creds = base64.b64encode(f'{MTN_MOMO_API_USER}:{MTN_MOMO_API_KEY}'.encode()).decode()
+    base = 'https://sandbox.momodeveloper.mtn.com' if MTN_MOMO_ENV == 'sandbox' else 'https://proxy.momoapi.mtn.com'
+    try:
+        r = requests.post(
+            f'{base}/collection/token/',
+            headers={
+                'Authorization': f'Basic {creds}',
+                'Ocp-Apim-Subscription-Key': MTN_MOMO_SUB_KEY,
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            return r.json().get('access_token'), None
+        return None, f'token error {r.status_code}: {r.text[:200]}'
+    except Exception as e:
+        return None, str(e)
+
+
+def _mtn_momo_initiate(order_ref, amount, phone):
+    """Send a USSD push-to-pay via MTN MoMo Collection RequesttoPay API."""
+    if not (MTN_MOMO_SUB_KEY and MTN_MOMO_API_USER and MTN_MOMO_API_KEY):
+        return jsonify({
+            'ok': False, 'enabled': False,
+            'error': 'MTN MoMo not fully configured — set MTN_MOMO_API_USER and MTN_MOMO_API_KEY in Render',
+            'fallback': 'manual',
+        }), 200
+    if not phone:
+        return jsonify({'ok': False, 'error': 'phone number required for MTN MoMo payment'}), 400
+    # Normalize to E.164 without + (MTN wants digits only: 256XXXXXXXXX)
+    p = phone.strip().replace(' ', '').replace('-', '').replace('+', '')
+    if p.startswith('0'):
+        p = '256' + p[1:]
+    elif not p.startswith('256'):
+        p = '256' + p
+
+    token, err = _mtn_momo_get_token()
+    if not token:
+        log.error('mtn_momo.token_failed', error=err)
+        return jsonify({'ok': False, 'error': 'MTN MoMo auth failed', 'fallback': 'manual'}), 200
+
+    ref_id = str(uuid.uuid4())
+    base = 'https://sandbox.momodeveloper.mtn.com' if MTN_MOMO_ENV == 'sandbox' else 'https://proxy.momoapi.mtn.com'
+    env_name = MTN_MOMO_ENV  # 'sandbox' or 'production'
+    callback_url = 'https://agribridge-1-og7a.onrender.com/api/pay/webhook/mtn_momo'
+    try:
+        r = requests.post(
+            f'{base}/collection/v1_0/requesttopay',
+            headers={
+                'Authorization': f'Bearer {token}',
+                'X-Reference-Id': ref_id,
+                'X-Target-Environment': env_name,
+                'X-Callback-Url': callback_url,
+                'Ocp-Apim-Subscription-Key': MTN_MOMO_SUB_KEY,
+                'Content-Type': 'application/json',
+            },
+            json={
+                'amount': str(amount),
+                'currency': 'UGX',
+                'externalId': order_ref,
+                'payer': {'partyIdType': 'MSISDN', 'partyId': p},
+                'payerMessage': f'AgriBridge payment for order {order_ref}',
+                'payeeNote': f'AgriBridge order {order_ref}',
+            },
+            timeout=25,
+        )
+        if r.status_code == 202:
+            # Record the transaction ref for status polling
+            _upsert_payment_tx(
+                order_ref=order_ref, provider='mtn_momo', provider_ref=ref_id,
+                method='mobile_money', amount=float(amount), currency='UGX',
+                status='pending', metadata={'phone': phone, 'ref_id': ref_id},
+            )
+            return jsonify({
+                'ok': True, 'mode': 'momo_push',
+                'provider': 'mtn_momo',
+                'ref_id': ref_id,
+                'message': 'MTN MoMo payment request sent to your phone. Enter your PIN to approve.',
+            }), 200
+        log.error('mtn_momo.request_failed', status=r.status_code, body=r.text[:300])
+        return jsonify({'ok': False, 'error': 'MTN MoMo request failed', 'fallback': 'manual'}), 200
+    except Exception as e:
+        log.error('mtn_momo.exception', error=str(e))
+        return jsonify({'ok': False, 'error': 'MTN MoMo gateway unavailable', 'fallback': 'manual'}), 200
+
+
+def _mtn_momo_check_status(ref_id):
+    """Poll MTN MoMo for transaction status (PENDING / SUCCESSFUL / FAILED)."""
+    token, err = _mtn_momo_get_token()
+    if not token:
+        return None, err
+    base = 'https://sandbox.momodeveloper.mtn.com' if MTN_MOMO_ENV == 'sandbox' else 'https://proxy.momoapi.mtn.com'
+    try:
+        r = requests.get(
+            f'{base}/collection/v1_0/requesttopay/{ref_id}',
+            headers={
+                'Authorization': f'Bearer {token}',
+                'X-Target-Environment': MTN_MOMO_ENV,
+                'Ocp-Apim-Subscription-Key': MTN_MOMO_SUB_KEY,
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            return r.json(), None
+        return None, f'status check error {r.status_code}'
+    except Exception as e:
+        return None, str(e)
+
+
+def _airtel_momo_get_token():
+    """Get a Bearer token from Airtel Money Collection API."""
+    if not (AIRTEL_CLIENT_ID and AIRTEL_CLIENT_SECRET):
+        return None, 'AIRTEL_CLIENT_ID and AIRTEL_CLIENT_SECRET not set'
+    try:
+        r = requests.post(
+            'https://openapi.airtel.africa/auth/oauth2/token',
+            headers={'Content-Type': 'application/json', 'Accept': '*/*'},
+            json={
+                'client_id': AIRTEL_CLIENT_ID,
+                'client_secret': AIRTEL_CLIENT_SECRET,
+                'grant_type': 'client_credentials',
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            return r.json().get('access_token'), None
+        return None, f'airtel token error {r.status_code}: {r.text[:200]}'
+    except Exception as e:
+        return None, str(e)
+
+
+def _airtel_momo_initiate(order_ref, amount, phone):
+    """Send a USSD push-to-pay via Airtel Money Collection API."""
+    if not (AIRTEL_CLIENT_ID and AIRTEL_CLIENT_SECRET):
+        return jsonify({
+            'ok': False, 'enabled': False,
+            'error': 'Airtel Money not yet configured — awaiting Airtel app approval',
+            'fallback': 'manual',
+        }), 200
+    if not phone:
+        return jsonify({'ok': False, 'error': 'phone number required for Airtel Money payment'}), 400
+    # Normalize to format Airtel expects: 256XXXXXXXXX
+    p = phone.strip().replace(' ', '').replace('-', '').replace('+', '')
+    if p.startswith('0'):
+        p = '256' + p[1:]
+    elif not p.startswith('256'):
+        p = '256' + p
+
+    token, err = _airtel_momo_get_token()
+    if not token:
+        log.error('airtel_momo.token_failed', error=err)
+        return jsonify({'ok': False, 'error': 'Airtel auth failed', 'fallback': 'manual'}), 200
+
+    ref_id = str(uuid.uuid4())
+    try:
+        r = requests.post(
+            'https://openapi.airtel.africa/merchant/v1/payments/',
+            headers={
+                'Authorization': f'Bearer {token}',
+                'Content-Type': 'application/json',
+                'Accept': '*/*',
+                'X-Country': 'UG',
+                'X-Currency': 'UGX',
+            },
+            json={
+                'reference': ref_id,
+                'subscriber': {'country': 'UG', 'currency': 'UGX', 'msisdn': p},
+                'transaction': {
+                    'amount': str(amount),
+                    'country': 'UG',
+                    'currency': 'UGX',
+                    'id': ref_id,
+                },
+            },
+            timeout=25,
+        )
+        j = r.json() if r.ok else {}
+        status_code = ((j.get('status') or {}).get('code') or '').upper()
+        if r.status_code in (200, 202) and status_code in ('', 'DP00800001006', '200'):
+            _upsert_payment_tx(
+                order_ref=order_ref, provider='airtel_momo', provider_ref=ref_id,
+                method='mobile_money', amount=float(amount), currency='UGX',
+                status='pending', metadata={'phone': phone, 'ref_id': ref_id},
+            )
+            return jsonify({
+                'ok': True, 'mode': 'momo_push',
+                'provider': 'airtel_momo',
+                'ref_id': ref_id,
+                'message': 'Airtel Money payment request sent to your phone. Enter your PIN to approve.',
+            }), 200
+        err_msg = ((j.get('status') or {}).get('message') or 'Airtel Money request failed')
+        log.error('airtel_momo.request_failed', status=r.status_code, body=str(j)[:300])
+        return jsonify({'ok': False, 'error': err_msg, 'fallback': 'manual'}), 200
+    except Exception as e:
+        log.error('airtel_momo.exception', error=str(e))
+        return jsonify({'ok': False, 'error': 'Airtel Money gateway unavailable', 'fallback': 'manual'}), 200
 
 
 def _flw_initiate(order_ref, amount, email, phone):
@@ -8846,6 +9066,114 @@ def _send_payment_receipt(payment_ref):
         )
     except Exception as e:
         print(f"payment receipt email error: {e}")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MTN MoMo Direct API — Webhook + Status Check
+# ══════════════════════════════════════════════════════════════════════════════
+
+@app.route('/api/pay/webhook/mtn_momo', methods=['PUT', 'POST'])
+def pay_webhook_mtn_momo():
+    """MTN MoMo Collection callback — called when payer approves or declines."""
+    body = request.get_json(force=True, silent=True) or {}
+    ref_id        = str(body.get('referenceId') or body.get('externalId') or '')[:80]
+    status        = str(body.get('status') or '').upper()
+    order_ref     = str(body.get('externalId') or ref_id)[:80]
+    amount        = body.get('amount') or '0'
+    financial_txn = str(body.get('financialTransactionId') or '')[:80]
+
+    log.info('mtn_momo.webhook', ref_id=ref_id, status=status, order_ref=order_ref)
+
+    if status == 'SUCCESSFUL':
+        # Mark order(s) paid
+        _mark_orders_paid(order_ref, provider='mtn_momo', provider_ref=financial_txn or ref_id,
+                          amount=float(amount or 0))
+        try:
+            _send_payment_receipt(order_ref, financial_txn or ref_id, float(amount or 0), 'MTN MoMo')
+        except Exception:
+            pass
+        _discord_notify(
+            event_type='payment.mtn_momo_confirmed',
+            title='✅ MTN MoMo payment confirmed',
+            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {float(amount or 0):,.0f}\n**Txn:** `{financial_txn}`',
+            severity='payment',
+        )
+    elif status == 'FAILED':
+        log.warning('mtn_momo.payment_failed', ref_id=ref_id, order_ref=order_ref)
+
+    return jsonify({'ok': True}), 200
+
+
+@app.route('/api/pay/status/mtn_momo', methods=['GET'])
+@rate_limit(max_req=30, window=60)
+def pay_status_mtn_momo():
+    """Poll MTN MoMo transaction status by ref_id."""
+    uid, err = verify_supabase_user()
+    if err:
+        return err
+    ref_id = (request.args.get('ref_id') or '').strip()[:80]
+    if not ref_id:
+        return jsonify({'ok': False, 'error': 'ref_id required'}), 400
+    result, err = _mtn_momo_check_status(ref_id)
+    if err:
+        return jsonify({'ok': False, 'error': err}), 200
+    status = str(result.get('status') or '').upper()
+    if status == 'SUCCESSFUL':
+        order_ref = str(result.get('externalId') or '')
+        amount    = float(result.get('amount') or 0)
+        fin_txn   = str(result.get('financialTransactionId') or ref_id)
+        _mark_orders_paid(order_ref, provider='mtn_momo', provider_ref=fin_txn, amount=amount)
+    return jsonify({'ok': True, 'status': status, 'data': result}), 200
+
+
+@app.route('/api/pay/webhook/airtel_momo', methods=['POST'])
+def pay_webhook_airtel_momo():
+    """Airtel Money Collection callback."""
+    body = request.get_json(force=True, silent=True) or {}
+    txn       = body.get('transaction') or {}
+    status    = str(txn.get('status') or body.get('status') or '').upper()
+    ref_id    = str(txn.get('id') or body.get('id') or '')[:80]
+    order_ref = str(txn.get('message') or ref_id)[:80]
+    amount    = float(txn.get('amount') or body.get('amount') or 0)
+    airtel_id = str(txn.get('airtel_money_id') or ref_id)[:80]
+
+    log.info('airtel_momo.webhook', ref_id=ref_id, status=status)
+
+    if status in ('TS', 'SUCCESS', 'SUCCESSFUL'):
+        _mark_orders_paid(order_ref, provider='airtel_momo', provider_ref=airtel_id, amount=amount)
+        try:
+            _send_payment_receipt(order_ref, airtel_id, amount, 'Airtel Money')
+        except Exception:
+            pass
+        _discord_notify(
+            event_type='payment.airtel_momo_confirmed',
+            title='✅ Airtel Money payment confirmed',
+            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {amount:,.0f}\n**Txn:** `{airtel_id}`',
+            severity='payment',
+        )
+    return jsonify({'ok': True}), 200
+
+
+def _mark_orders_paid(order_ref, provider, provider_ref, amount):
+    """Mark all orders under a payment_ref as paid."""
+    if not order_ref:
+        return
+    rows = supa_get('orders', {'payment_ref': f'eq.{order_ref}',
+                               'select': 'id,payment_status'}, limit=50) or []
+    for row in rows:
+        if str(row.get('payment_status') or '') == 'paid':
+            continue
+        supa_update('orders', {
+            'payment_status': 'paid',
+            'payment_ref': provider_ref or order_ref,
+        }, 'id', row['id'])
+    # Record in payment_transactions
+    _upsert_payment_tx(
+        order_ref=order_ref, provider=provider, provider_ref=provider_ref,
+        method='mobile_money', amount=amount, currency='UGX', status='paid',
+        metadata={'confirmed_ref': provider_ref},
+    )
+    log.info('payment.marked_paid', order_ref=order_ref, provider=provider, amount=amount)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
