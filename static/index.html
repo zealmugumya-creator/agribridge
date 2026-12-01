@@ -12987,23 +12987,23 @@ function setLang(code){ localStorage.setItem('ab_lang',code); closeModal('langMo
 var _setScreen='home';
 /* Language registry — code, English name, native name, RTL, status */
 var _LANG_REGISTRY=[
-  {code:'en', en:'English',    native:'English',       flag:'🇬🇧', rtl:false, status:'full'},
-  {code:'lg', en:'Luganda',    native:'Oluganda',      flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'rn', en:'Runyankole', native:'Orunyankore',   flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'rk', en:'Rukiga',     native:'Orikiga',       flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'ls', en:'Lusoga',     native:'Olusoga',       flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'ac', en:'Acholi',     native:'Lwo',           flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'lb', en:'Lugbara',    native:'Lugbara',       flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'nk', en:'Langi',      native:'Leb-Lango',     flag:'🇺🇬', rtl:false, status:'partial'},
-  {code:'sw', en:'Kiswahili',  native:'Kiswahili',     flag:'🌍', rtl:false, status:'partial'},
-  {code:'rw', en:'Kinyarwanda',native:'Ikinyarwanda',  flag:'🇷🇼', rtl:false, status:'partial'},
-  {code:'rn2',en:'Kirundi',    native:'Ikirundi',      flag:'🇧🇮', rtl:false, status:'partial'},
-  {code:'am', en:'Amharic',    native:'አማርኛ', flag:'🇪🇹', rtl:false, status:'partial'},
-  {code:'so', en:'Somali',     native:'Soomaali',      flag:'🇸🇴', rtl:false, status:'partial'},
-  {code:'ny', en:'Chichewa',   native:'Chichewa',      flag:'🇲🇼', rtl:false, status:'partial'},
-  {code:'ln', en:'Lingala',    native:'Lingála',  flag:'🇨🇩', rtl:false, status:'partial'},
-  {code:'fr', en:'French',     native:'Français', flag:'🇫🇷', rtl:false, status:'partial'},
-  {code:'ar', en:'Arabic',     native:'العربية', flag:'🇸🇦', rtl:true, status:'partial'},
+  {code:'en', en:'English',       native:'English',        flag:'🇬🇧', rtl:false, status:'full'},
+  {code:'lg', en:'Luganda',       native:'Oluganda',       flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'rn', en:'Runyankole',    native:'Orunyankore',    flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'rk', en:'Rukiga',        native:'Orikiga',        flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'ls', en:'Lusoga',        native:'Olusoga',        flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'ac', en:'Acholi',        native:'Lwo',            flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'lb', en:'Lugbara',       native:'Lugbara',        flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'nk', en:'Langi',         native:'Leb-Lango',      flag:'🇺🇬', rtl:false, status:'partial'},
+  {code:'sw', en:'Kiswahili',     native:'Kiswahili',      flag:'🌍',  rtl:false, status:'partial'},
+  {code:'rw', en:'Kinyarwanda',   native:'Ikinyarwanda',   flag:'🇷🇼', rtl:false, status:'partial'},
+  {code:'rn2',en:'Kirundi',       native:'Ikirundi',       flag:'🇧🇮', rtl:false, status:'partial'},
+  {code:'am', en:'Amharic',       native:'አማርኛ',           flag:'🇪🇹', rtl:false, status:'partial'},
+  {code:'so', en:'Somali',        native:'Soomaali',       flag:'🇸🇴', rtl:false, status:'partial'},
+  {code:'ny', en:'Chichewa',      native:'Chichewa',       flag:'🇲🇼', rtl:false, status:'partial'},
+  {code:'ln', en:'Lingala',       native:'Lingála',        flag:'🇨🇩', rtl:false, status:'partial'},
+  {code:'fr', en:'French',        native:'Français',       flag:'🇫🇷', rtl:false, status:'partial'},
+  {code:'ar', en:'Arabic',        native:'العربية',        flag:'🇸🇦', rtl:true,  status:'partial'},
 ];
 var _LANGS=_LANG_REGISTRY.map(function(l){return [l.code, l.flag+' '+l.en];});
 var _ROLE_LABELS={farmer:'🌾 Farmer (I sell produce)',vendor:'🛒 Buyer (I buy produce)',hotel:'🏨 Hotel / Restaurant (B2B)',supplier:'🏪 Supplier (I sell farm inputs)',exporter:'🌍 Exporter / Trading Co. (I sell across borders)'};
@@ -16387,24 +16387,36 @@ document.addEventListener('DOMContentLoaded', function() {
       <div class="reg2-lang">
         <span style="font-size:.75rem;color:var(--text2)">🌐</span>
         <select onchange="if(typeof setLang==='function')setLang(this.value)" id="regLangSel" aria-label="Language">
-          <option value="en">🇬🇧 English</option>
-          <option value="lg">🇺🇬 Luganda / Oluganda</option>
-          <option value="rn">🇺🇬 Runyankole / Orunyankore</option>
-          <option value="rk">🇺🇬 Rukiga / Orikiga</option>
-          <option value="ls">🇺🇬 Lusoga / Olusoga</option>
-          <option value="ac">🇺🇬 Acholi / Lwo</option>
-          <option value="lb">🇺🇬 Lugbara</option>
-          <option value="nk">🇺🇬 Langi / Leb-Lango</option>
-          <option value="sw">🌍 Kiswahili</option>
-          <option value="rw">🇷🇼 Kinyarwanda / Ikinyarwanda</option>
-          <option value="rn2">🇧🇮 Kirundi / Ikirundi</option>
-          <option value="am">🇪🇹 Amharic / አማርኛ</option>
-          <option value="so">🇸🇴 Somali / Soomaali</option>
-          <option value="ny">🇲🇼 Chichewa</option>
-          <option value="ln">🇨🇩 Lingala / Lingála</option>
-          <option value="fr">🇫🇷 French / Français</option>
-          <option value="ar">🇸🇦 Arabic / العربية</option>
+          <option value="en">English</option>
         </select>
+        <script>
+        (function(){
+          function populateRegLangSel(){
+            var sel=document.getElementById('regLangSel');
+            if(!sel||!window._LANG_REGISTRY)return;
+            var cur=localStorage.getItem('ab_lang')||'en';
+            sel.innerHTML='';
+            _LANG_REGISTRY.forEach(function(l){
+              var o=document.createElement('option');
+              o.value=l.code;
+              o.textContent=l.flag+' '+l.en+(l.native&&l.native!==l.en?' / '+l.native:'');
+              if(l.code===cur)o.selected=true;
+              sel.appendChild(o);
+            });
+          }
+          if(document.readyState==='loading'){
+            document.addEventListener('DOMContentLoaded',populateRegLangSel);
+          } else {
+            populateRegLangSel();
+          }
+          // also re-populate when register modal opens so selected value is current
+          var _o=window.openModal;
+          window.openModal=function(id){
+            _o&&_o.apply(this,arguments);
+            if(id==='registerModal')setTimeout(populateRegLangSel,30);
+          };
+        })();
+        </script>
       </div>
     </div>
 
@@ -18981,7 +18993,8 @@ function injectAuthLangPicker(modalContentId, pickerId) {
   target.appendChild(div.firstElementChild);
 }
 
-// Auth lang pills removed.
+// Auth lang pills disabled — the 🌐 dropdown button already opens langModal
+// which shows the full language list. No extra pill row needed.
 
 // Save lang preference to user profile after login
 document.addEventListener('DOMContentLoaded', function() {
