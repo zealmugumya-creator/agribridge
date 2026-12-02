@@ -90,9 +90,26 @@ app.config['MAX_CONTENT_LENGTH'] = 28 * 1024 * 1024
 CORS(app, resources={r"/api/*": {"origins": SETTINGS.cors_origins}})
 
 # ── Config ────────────────────────────────────────────────────────────────────
-JWT_SECRET     = SETTINGS.jwt_secret or secrets.token_hex(32)  # dev-only fallback
+# SECURITY (FINDING-005): JWT_SECRET must be set in production. The random fallback
+# is only for local dev (FLASK_ENV=development). In production a missing secret
+# would rotate on every restart, invalidating all sessions — so we fail fast here.
+_jwt_secret_raw = SETTINGS.jwt_secret
+if not _jwt_secret_raw:
+    if SETTINGS.is_production:
+        raise RuntimeError(
+            "JWT_SECRET must be set in Render environment variables. "
+            "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+        )
+    _jwt_secret_raw = secrets.token_hex(32)  # ephemeral — dev only
+JWT_SECRET = _jwt_secret_raw
+
 # Empty (not a public default) so admin login fails CLOSED when unconfigured.
 ADMIN_PASSWORD = SETTINGS.admin_password
+# SECURITY (FINDING-003): TOTP second factor for admin login.
+# Generate secret: python -c "import pyotp; print(pyotp.random_base32())"
+# Scan QR with Google Authenticator / Authy before setting in Render.
+# When empty, TOTP step is SKIPPED (sandbox/dev only) — MUST be set in production.
+ADMIN_TOTP_SECRET = os.environ.get('ADMIN_TOTP_SECRET', '').strip()
 ADMIN_ALLOWED_UUIDS = SETTINGS.admin_allowed_uuids
 AT_USERNAME    = os.environ.get('AT_USERNAME',    'sandbox')
 AT_API_KEY     = os.environ.get('AT_API_KEY',     'atsk_REPLACE_ME')
@@ -677,23 +694,20 @@ def fmt(n):
 @app.route('/')
 @app.route('/health')
 def health():
-    # M6: prove real dependency connectivity, don't just report "a key is set".
-    # A green health endpoint must not be mistaken for working business flows.
+    # SECURITY (FINDING-007): Public health endpoint must not reveal which third-party
+    # services are configured — that information helps an attacker plan targeted attacks.
+    # Only return liveness + DB connectivity. Full service detail is in the authenticated
+    # /api/mgmt-ab19/health-detail endpoint below.
     db = SUPA.ping()
     healthy = db.ok
-    payload = {
+    if not healthy:
+        log.error("health.db_unreachable", error=db.error)
+    return jsonify({
         'status': 'ok' if healthy else 'degraded',
         'service': 'AgriBridge API',
         'version': '3.3.0',
-        'at_enabled': AT_AVAILABLE and at_sms is not None,
-        'supabase_configured': SUPA.configured,
-        'supabase_connected': db.ok,          # actual round-trip result
-        'discord_configured': DISCORD.enabled,
-        'sentry_enabled': bool(SETTINGS.sentry_dsn),
-    }
-    if not healthy:
-        log.error("health.db_unreachable", error=db.error)
-    return jsonify(payload), (200 if healthy else 503)
+        'db': 'connected' if db.ok else 'unreachable',
+    }), (200 if healthy else 503)
 
 @app.route('/health/live')
 def health_live():
@@ -728,15 +742,44 @@ def admin_legacy_catchall(path=''):
 @app.route('/api/mgmt-ab19/login', methods=['POST'])
 @rate_limit(max_req=5, window=300)
 def admin_login():
+    """Admin login — password + TOTP second factor (FINDING-003).
+
+    Both factors are checked before any token is issued. The error message is
+    intentionally generic ('Invalid credentials') for both failure modes to
+    prevent an attacker from distinguishing a wrong password from a wrong TOTP.
+    Token lifetime reduced from 24 h to 4 h.
+    """
     data = request.get_json(force=True, silent=True) or {}
     if not ADMIN_PASSWORD:
         _admin_audit('login_attempt', {'reason': 'not_configured'}, success=False)
         return jsonify({'error': 'Admin login is disabled (ADMIN_PASSWORD not configured).'}), 503
-    # Constant-time compare to avoid timing side-channels.
+
+    # ── Factor 1: password ──────────────────────────────────────────────────────
     if not hmac.compare_digest(str(data.get('password', '')), ADMIN_PASSWORD):
-        _admin_audit('login_failed', {}, success=False)
-        return jsonify({'error': 'Invalid password'}), 401
-    token = make_token({'sub': 'admin', 'role': 'admin'}, hours=24)
+        _admin_audit('login_failed', {'reason': 'bad_password'}, success=False)
+        return jsonify({'error': 'Invalid credentials'}), 401
+
+    # ── Factor 2: TOTP (FINDING-003) ───────────────────────────────────────────
+    if ADMIN_TOTP_SECRET:
+        try:
+            import pyotp
+            totp = pyotp.TOTP(ADMIN_TOTP_SECRET)
+            totp_code = str(data.get('totp', '') or '').strip()
+            # valid_window=1 accepts the previous and next 30-second window
+            # to tolerate small clock drift between phone and server.
+            if not totp.verify(totp_code, valid_window=1):
+                _admin_audit('login_failed', {'reason': 'bad_totp'}, success=False)
+                return jsonify({'error': 'Invalid credentials'}), 401
+        except Exception as _totp_err:
+            log.error('admin_login.totp_error', error=str(_totp_err))
+            return jsonify({'error': 'MFA check failed — contact support'}), 500
+    else:
+        # TOTP not configured — warn loudly but allow in dev/sandbox
+        log.warning('admin_login.totp_not_configured',
+                    note='Set ADMIN_TOTP_SECRET in Render for production MFA')
+
+    # ── Issue short-lived token (4 h, reduced from 24 h) ───────────────────────
+    token = make_token({'sub': 'admin', 'role': 'admin'}, hours=4)
     _admin_audit('login_success')
     return jsonify({'token': token, 'role': 'admin', 'message': 'Login successful'}), 200
 
@@ -746,6 +789,52 @@ def admin_verify():
     if err:
         return err
     return jsonify({'valid': True, 'sub': payload.get('sub')}), 200
+
+
+@app.route('/api/mgmt-ab19/session-check', methods=['GET'])
+def admin_session_check():
+    """FINDING-006: Server-side admin session validation for the React admin UI.
+
+    The React AdminDashboard calls this on mount. A 200 means the JWT is valid;
+    401 means expired/invalid and the UI should redirect to the login screen.
+    This prevents the frontend-only role check from being the sole gate.
+    """
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    return jsonify({
+        'valid': True,
+        'sub': payload.get('sub'),
+        'exp': payload.get('exp'),
+    }), 200
+
+
+@app.route('/api/mgmt-ab19/health-detail', methods=['GET'])
+def admin_health_detail():
+    """FINDING-007: Authenticated-only full service health (moved from public /health).
+
+    Returns which third-party services are configured. Requires a valid admin JWT.
+    """
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    db = SUPA.ping()
+    return jsonify({
+        'status': 'ok' if db.ok else 'degraded',
+        'service': 'AgriBridge API',
+        'version': '3.3.0',
+        'db': 'connected' if db.ok else 'unreachable',
+        'at_enabled': AT_AVAILABLE and at_sms is not None,
+        'supabase_configured': SUPA.configured,
+        'supabase_connected': db.ok,
+        'discord_configured': DISCORD.enabled,
+        'sentry_enabled': bool(SETTINGS.sentry_dsn),
+        'mtn_webhook_token_set': bool(MTN_WEBHOOK_TOKEN),
+        'airtel_webhook_token_set': bool(AIRTEL_WEBHOOK_TOKEN),
+        'admin_totp_set': bool(ADMIN_TOTP_SECRET),
+        'jwt_secret_persistent': bool(SETTINGS.jwt_secret),
+    }), 200
+
 
 @app.route('/api/mgmt-ab19/audit', methods=['POST'])
 def admin_audit_client():

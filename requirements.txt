@@ -4,6 +4,8 @@ flask-sqlalchemy==3.1.1
 sqlalchemy==2.0.36
 bcrypt==4.2.1
 PyJWT==2.10.1
+# Admin MFA — TOTP second factor for /api/mgmt-ab19/login (FINDING-003)
+pyotp==2.9.0
 python-dotenv==1.0.1
 requests==2.32.3
 gunicorn==23.0.0
