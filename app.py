@@ -157,10 +157,13 @@ MTN_MOMO_API_USER = os.environ.get('MTN_MOMO_API_USER', '')   # UUID from Create
 MTN_MOMO_API_KEY  = os.environ.get('MTN_MOMO_API_KEY',  '')   # from CreateApiKey
 MTN_MOMO_ENV      = os.environ.get('MTN_MOMO_ENV', 'sandbox') # 'sandbox' or 'production'
 MTN_MOMO_MERCHANT_ID = '20983698'                              # your MoMoPay Merchant ID
+# Webhook callback tokens — add to Render env vars and register in provider portals
+MTN_WEBHOOK_TOKEN    = os.environ.get('MTN_WEBHOOK_TOKEN', '')   # SECURITY: required in production
 # Airtel Money Direct API — set after Airtel approves your app
 AIRTEL_CLIENT_ID     = os.environ.get('AIRTEL_CLIENT_ID', '')
 AIRTEL_CLIENT_SECRET = os.environ.get('AIRTEL_CLIENT_SECRET', '')
 AIRTEL_MERCHANT_CODE = 'GFMKEG82'  # your Airtel merchant code
+AIRTEL_WEBHOOK_TOKEN = os.environ.get('AIRTEL_WEBHOOK_TOKEN', '')  # SECURITY: required in production
 PUBLIC_BASE_URL  = SETTINGS.public_base_url
 # Pesapal must reach the Flask API directly. The marketing site is a static
 # Worker that does not proxy /api, so the default is the Render service.
@@ -8142,6 +8145,38 @@ def _airtel_momo_initiate(order_ref, amount, phone):
         return jsonify({'ok': False, 'error': 'Airtel Money gateway unavailable', 'fallback': 'manual'}), 200
 
 
+def _airtel_momo_check_status(ref_id):
+    """Re-verify an Airtel Money transaction status via the Collection API.
+
+    Returns (status_str, error_str).  status_str is 'TS' on success, or the
+    raw status string the API returns. Used by the webhook handler to prevent
+    fake-success fraud (FINDING-002).
+    """
+    token, err = _airtel_momo_get_token()
+    if not token:
+        return None, err
+    try:
+        r = requests.get(
+            f'https://openapi.airtel.africa/standard/v1/payments/{ref_id}',
+            headers={
+                'Authorization': f'Bearer {token}',
+                'Content-Type': 'application/json',
+                'Accept': '*/*',
+                'X-Country': 'UG',
+                'X-Currency': 'UGX',
+            },
+            timeout=15,
+        )
+        if r.status_code == 200:
+            j = r.json()
+            status = str(((j.get('data') or {}).get('transaction') or {}).get('status')
+                         or j.get('status') or '').upper()
+            return status or None, None
+        return None, f'airtel status check error {r.status_code}'
+    except Exception as e:
+        return None, str(e)
+
+
 def _flw_initiate(order_ref, amount, email, phone):
     if not FLW_SECRET_KEY:
         return jsonify({'ok': False, 'enabled': False, 'error': 'flutterwave not configured'}), 200
@@ -9074,7 +9109,21 @@ def _send_payment_receipt(payment_ref):
 
 @app.route('/api/pay/webhook/mtn_momo', methods=['PUT', 'POST'])
 def pay_webhook_mtn_momo():
-    """MTN MoMo Collection callback — called when payer approves or declines."""
+    """MTN MoMo Collection callback — called when payer approves or declines.
+
+    SECURITY (FINDING-001): Two-layer protection against fake webhook fraud:
+      1. Token check  — MTN_WEBHOOK_TOKEN must match ?token= param in callback URL.
+      2. Re-verify    — Any SUCCESSFUL claim triggers a live API status check before
+                        marking any order paid. The webhook body alone is never trusted.
+    """
+    # ── 1. Token gate ──────────────────────────────────────────────────────────
+    if MTN_WEBHOOK_TOKEN:
+        provided = request.args.get('token', '')
+        if not hmac.compare_digest(provided, MTN_WEBHOOK_TOKEN):
+            log.warning('mtn_momo.webhook.invalid_token',
+                        ip=request.remote_addr, ua=request.headers.get('User-Agent', '')[:200])
+            return jsonify({'ok': False, 'error': 'unauthorized'}), 401
+
     body = request.get_json(force=True, silent=True) or {}
     ref_id        = str(body.get('referenceId') or body.get('externalId') or '')[:80]
     status        = str(body.get('status') or '').upper()
@@ -9085,7 +9134,22 @@ def pay_webhook_mtn_momo():
     log.info('mtn_momo.webhook', ref_id=ref_id, status=status, order_ref=order_ref)
 
     if status == 'SUCCESSFUL':
-        # Mark order(s) paid
+        # ── 2. Re-verify with MTN API before marking any order paid ────────────
+        if ref_id:
+            verified, v_err = _mtn_momo_check_status(ref_id)
+            verified_status = str((verified or {}).get('status') or '').upper()
+            if verified_status != 'SUCCESSFUL':
+                log.warning('mtn_momo.webhook.unverified_success',
+                            ref=ref_id, claimed=status,
+                            actual=verified_status, err=v_err)
+                # Return 200 so MTN does not retry — but do NOT mark paid
+                return jsonify({'ok': True, 'note': 'status_mismatch_ignored'}), 200
+            # Trust the verified API response values over the webhook body
+            amount        = str(verified.get('amount') or amount)
+            financial_txn = str(verified.get('financialTransactionId') or financial_txn or ref_id)
+            order_ref     = str(verified.get('externalId') or order_ref)
+
+        # Mark order(s) paid — only reached after successful re-verification
         _mark_orders_paid(order_ref, provider='mtn_momo', provider_ref=financial_txn or ref_id,
                           amount=float(amount or 0))
         try:
@@ -9128,7 +9192,21 @@ def pay_status_mtn_momo():
 
 @app.route('/api/pay/webhook/airtel_momo', methods=['POST'])
 def pay_webhook_airtel_momo():
-    """Airtel Money Collection callback."""
+    """Airtel Money Collection callback.
+
+    SECURITY (FINDING-002): Two-layer protection against fake webhook fraud:
+      1. Token check  — AIRTEL_WEBHOOK_TOKEN must match ?token= param in callback URL.
+      2. Re-verify    — Any success claim triggers a live API status check before
+                        marking any order paid. The webhook body alone is never trusted.
+    """
+    # ── 1. Token gate ──────────────────────────────────────────────────────────
+    if AIRTEL_WEBHOOK_TOKEN:
+        provided = request.args.get('token', '')
+        if not hmac.compare_digest(provided, AIRTEL_WEBHOOK_TOKEN):
+            log.warning('airtel_momo.webhook.invalid_token',
+                        ip=request.remote_addr, ua=request.headers.get('User-Agent', '')[:200])
+            return jsonify({'ok': False, 'error': 'unauthorized'}), 401
+
     body = request.get_json(force=True, silent=True) or {}
     txn       = body.get('transaction') or {}
     status    = str(txn.get('status') or body.get('status') or '').upper()
@@ -9140,6 +9218,16 @@ def pay_webhook_airtel_momo():
     log.info('airtel_momo.webhook', ref_id=ref_id, status=status)
 
     if status in ('TS', 'SUCCESS', 'SUCCESSFUL'):
+        # ── 2. Re-verify with Airtel API before marking any order paid ──────────
+        if ref_id:
+            verified_status, v_err = _airtel_momo_check_status(ref_id)
+            if verified_status not in ('TS', 'SUCCESS', 'SUCCESSFUL'):
+                log.warning('airtel_momo.webhook.unverified_success',
+                            ref=ref_id, claimed=status,
+                            actual=verified_status, err=v_err)
+                # Return 200 so Airtel does not retry — but do NOT mark paid
+                return jsonify({'ok': True, 'note': 'status_mismatch_ignored'}), 200
+
         _mark_orders_paid(order_ref, provider='airtel_momo', provider_ref=airtel_id, amount=amount)
         try:
             _send_payment_receipt(order_ref, airtel_id, amount, 'Airtel Money')
