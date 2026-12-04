@@ -1,0 +1,28 @@
+name = "agribridge-translate"
+main = "translate.js"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# Account — always use the correct Cloudflare account
+# account_id is set via CLOUDFLARE_ACCOUNT_ID env var or wrangler login
+# Account: zealmugumya@gmail.com  (ID: 7a6752557859ee5998bdc81c0989743b)
+
+# Worker is deployed as a service — it proxies /api/translate and
+# forwards everything else to the static site (env.ASSETS)
+# Route binding is configured in the Cloudflare dashboard or via Pages settings.
+
+# KV namespace for caching translations + Sunbird auth token
+[[kv_namespaces]]
+binding = "TRANSLATIONS_KV"
+# Replace the id below with the actual KV namespace ID after you create it:
+# wrangler kv:namespace create TRANSLATIONS_KV
+# or via Cloudflare dashboard → Workers & Pages → KV
+id = "d53e83eabe7a4d14b3c23cbc335f4b64"
+
+# Secrets (set via `wrangler secret put` — never hardcode here):
+#   wrangler secret put SUNBIRD_USERNAME
+#   wrangler secret put SUNBIRD_PASSWORD
+#   wrangler secret put GOOGLE_TRANSLATE_KEY
+
+[observability]
+enabled = true
