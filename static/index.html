@@ -421,6 +421,8 @@ img{max-width:100%}
 .ai-msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:0.88rem;line-height:1.5;white-space:pre-wrap}
 .ai-msg.bot{background:var(--bg3);align-self:flex-start;border-radius:4px 14px 14px 14px}
 .ai-msg.user{background:var(--green);color:#000;align-self:flex-end;border-radius:14px 4px 14px 14px}
+.ai-suggest-btn{display:inline-block;margin:6px 4px 0 0;padding:6px 12px;background:var(--green);color:#000;border:none;border-radius:20px;font-size:0.82rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:opacity 0.15s}
+.ai-suggest-btn:hover{opacity:0.85}
 .ai-chips{display:flex;gap:8px;padding:8px 16px;flex-wrap:nowrap;overflow-x:auto}
 .ai-chip{padding:6px 12px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;font-size:0.78rem;cursor:pointer;white-space:nowrap;font-family:inherit;color:var(--text);flex-shrink:0}
 .ai-chip:hover{border-color:var(--green);color:var(--green)}
@@ -8154,7 +8156,34 @@ function addAIMsg(text, role) {
   const w = document.getElementById('aiWelcome'); if (w) w.style.display = 'none';
   const div = document.createElement('div');
   div.className = 'ai-msg ' + (role||'bot');
-  div.textContent = text;
+
+  // Parse [SUGGEST:page:label] tags into tappable chips
+  if (role === 'bot' && text.includes('[SUGGEST:')) {
+    const parts = text.split(/(\[SUGGEST:[^\]]+\])/g);
+    parts.forEach(part => {
+      const m = part.match(/\[SUGGEST:(\w+):([^\]]+)\]/);
+      if (m) {
+        const btn = document.createElement('button');
+        btn.className = 'ai-suggest-btn';
+        btn.textContent = m[2];
+        btn.onclick = () => { showPage(m[1].toLowerCase()); closeAI(); };
+        div.appendChild(btn);
+      } else if (part) {
+        // Render plain text with line breaks
+        part.split('\n').forEach((line, i, arr) => {
+          div.appendChild(document.createTextNode(line));
+          if (i < arr.length - 1) div.appendChild(document.createElement('br'));
+        });
+      }
+    });
+  } else {
+    // Plain text with line breaks
+    text.split('\n').forEach((line, i, arr) => {
+      div.appendChild(document.createTextNode(line));
+      if (i < arr.length - 1) div.appendChild(document.createElement('br'));
+    });
+  }
+
   msgs.appendChild(div);
   msgs.scrollTop = msgs.scrollHeight;
   return div;
@@ -8260,18 +8289,26 @@ async function sendAIMsg() {
   if (!reply) reply = localAIResponse(msgForAI);
 
   // Process navigation/basket action tags before translation
-  // (tags like [NAVIGATE:market] must stay ASCII — strip them before translating)
-  const ACTION_TAG_RE = /\[(?:NAVIGATE|OPEN_BASKET|CHECKOUT|CLEAR_BASKET|TRACK_ORDERS|ADD):[^\]]*\]/g;
-  const tags = reply.match(ACTION_TAG_RE) || [];
-  let replyText = reply.replace(ACTION_TAG_RE, '').trim();
+  // ACTION tags (NAVIGATE, OPEN_BASKET etc.) and control markers (NAV_AUTO)
+  // must stay ASCII and not be fed to the translation API.
+  // SUGGEST tags are also ASCII-safe and must survive translation intact.
+  const ACTION_TAG_RE = /\[(?:NAVIGATE|OPEN_BASKET|CHECKOUT|CLEAR_BASKET|TRACK_ORDERS|ADD|NAV_AUTO)(?::[^\]]*)?\]/g;
+  const PRESERVE_TAG_RE = /\[(?:SUGGEST):[^\]]*\]/g;
+  // Extract tags that need to be re-attached after translation
+  const actionTags = reply.match(ACTION_TAG_RE) || [];
+  const suggestTags = reply.match(PRESERVE_TAG_RE) || [];
+  // Strip both action and suggest tags from text before translation
+  let replyText = reply.replace(ACTION_TAG_RE, '').replace(PRESERVE_TAG_RE, '').trim();
 
   // ── Step 3: translate English reply → user's language ───────────────────
   if (needsTranslation && replyText) {
     try { replyText = await window.abTranslate(replyText, 'en', activeLang); } catch(e) {}
   }
 
-  // Re-attach action tags at the end (processAIActions will consume them)
-  const cleanReply = processAIActions(replyText + (tags.length ? ' ' + tags.join(' ') : ''));
+  // Re-attach all tags after translation so processAIActions can consume them
+  // and addAIMsg can render [SUGGEST:] chips
+  const allTags = [...actionTags, ...suggestTags];
+  const cleanReply = processAIActions(replyText + (allTags.length ? ' ' + allTags.join(' ') : ''));
   typing?.remove();
   addAIMsg(cleanReply, 'bot');
   speakAIReply(cleanReply);
@@ -8279,9 +8316,19 @@ async function sendAIMsg() {
 
 function processAIActions(text) {
   let clean = text;
-  // Navigation commands
+  // Navigation commands — only auto-navigate when [NAV_AUTO] is present
+  // (explicit "go to / open / take me to" intent). For informational replies,
+  // [NAVIGATE:] is stripped so the text stays clean; [SUGGEST:] chips handle
+  // soft "want to see it?" prompts and are rendered by addAIMsg.
+  const hasAutoNav = text.includes('[NAV_AUTO]');
+  clean = clean.replace('[NAV_AUTO]', '');
   const navMatch = text.match(/\[NAVIGATE:(\w+)\]/i);
-  if (navMatch) { clean=clean.replace(navMatch[0],''); setTimeout(()=>{ showPage(navMatch[1].toLowerCase()); closeAI(); },700); }
+  if (navMatch) {
+    clean = clean.replace(navMatch[0], '');
+    if (hasAutoNav) { setTimeout(()=>{ showPage(navMatch[1].toLowerCase()); closeAI(); }, 700); }
+  }
+  // Strip any [SUGGEST:] tags from text (they are rendered as buttons by addAIMsg)
+  clean = clean.replace(/\[SUGGEST:[^\]]+\]/g, '');
   // Basket commands
   if (text.includes('[OPEN_BASKET]')) { clean=clean.replace('[OPEN_BASKET]',''); setTimeout(()=>{ closeAI(); openBasket(); },600); }
   if (text.includes('[CHECKOUT]'))    { clean=clean.replace('[CHECKOUT]','');    setTimeout(()=>{ closeAI(); openCheckout(); },600); }
@@ -8353,108 +8400,167 @@ function localAIResponse(prompt) {
   if (/foot.*mouth|fmd/i.test(p))
     return "Foot & Mouth Disease (FMD) — Notifiable disease in Uganda. Report to DVO immediately. Biannual FMD vaccination available free from MAAIF. Isolate affected cattle. [NAVIGATE:animals]";
 
-  // ── CROP PRICES ─────────────────────────────────────────
-  if (/price.*maize|maize.*price/i.test(p)) return "Maize: UGX 700–800/kg (Kampala). Best selling months: June–August. National average UGX 720/kg. [NAVIGATE:prices]";
-  if (/price.*tomato|tomato.*price/i.test(p)) return "Tomatoes: UGX 1,500–2,500/kg. Prices peak Dec–Feb (dry season). Mpigi and Kayunga districts are top producers. [NAVIGATE:prices]";
-  if (/price.*matooke|matooke.*price/i.test(p)) return "Matooke: UGX 900–1,500/bunch. Mbarara and Bushenyi farmers get the best rates. Year-round demand in Kampala. [NAVIGATE:prices]";
-  if (/price.*coffee|coffee.*price/i.test(p)) return "Coffee: Robusta UGX 8,000–10,000/kg · Arabica UGX 12,000–15,000/kg. Uganda is Africa's #1 coffee exporter. Harvest Oct–Feb. [NAVIGATE:prices]";
-  if (/price.*vanilla|vanilla.*price/i.test(p)) return "Vanilla: UGX 50,000–200,000/kg — Uganda's most valuable export crop. Grown in Kasese and Mbarara. Takes 3 years to produce. [NAVIGATE:prices]";
-  if (/price.*avocado|avocado.*price/i.test(p)) return "Avocado: UGX 500–1,200/kg. Peak season Feb–May and July–Oct. High export demand to Europe. Hass variety commands premium. [NAVIGATE:prices]";
+  // ── CROP PRICES — answer in chat first, offer navigation as option ──────
+  if (/price.*maize|maize.*price|how much.*maize|maize.*cost/i.test(p))
+    return "Maize prices on AgriBridge right now 🌽:\n\n📍 Kampala: UGX 700–800/kg\n📍 Mbarara: UGX 650–750/kg\n📍 Gulu: UGX 600–700/kg\n\nNational average: ~UGX 720/kg. Best selling months are June–August after the main harvest.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find maize listings]";
+  if (/price.*tomato|tomato.*price|how much.*tomato|tomato.*cost/i.test(p))
+    return "Tomato prices right now 🍅:\n\n📍 Kampala: UGX 1,500–2,500/kg\n📍 Mpigi (farm gate): UGX 800–1,200/kg\n\nPrices peak December–February (dry season). Mpigi and Kayunga are the top producing districts.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find tomato listings]";
+  if (/price.*matooke|matooke.*price|how much.*matooke/i.test(p))
+    return "Matooke prices 🍌:\n\n📍 Kampala: UGX 900–1,500/bunch\n📍 Mbarara / Bushenyi (farm gate): UGX 500–800/bunch\n\nYear-round demand in Kampala. Mbarara and Bushenyi farmers get the best rates.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find matooke listings]";
+  if (/price.*coffee|coffee.*price|how much.*coffee/i.test(p))
+    return "Coffee prices 2026 ☕:\n\n📍 Robusta (most common): UGX 8,000–10,000/kg\n📍 Arabica (highland): UGX 12,000–15,000/kg\n\nUganda is Africa's #1 Robusta exporter. Main harvest runs October–February. Prices have been rising due to global demand.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find coffee buyers]";
+  if (/price.*vanilla|vanilla.*price|how much.*vanilla/i.test(p))
+    return "Vanilla prices 🌿:\n\n📍 Cured beans: UGX 50,000–200,000/kg\n📍 Green beans: UGX 10,000–30,000/kg\n\nUganda's most valuable export crop, grown mainly in Kasese and Mbarara. Takes ~3 years from planting to first harvest but commands the highest return per acre.\n\n[SUGGEST:prices:📊 See live vanilla prices] [SUGGEST:market:🛒 Find vanilla buyers]";
+  if (/price.*avocado|avocado.*price|how much.*avocado/i.test(p))
+    return "Avocado prices 🥑:\n\n📍 Hass (export grade): UGX 800–1,200/kg\n📍 Local varieties: UGX 500–800/kg\n\nPeak seasons: February–May and July–October. High export demand to Europe and Middle East. Hass variety commands a premium.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find avocado buyers]";
+  if (/price.*bean|bean.*price|how much.*bean/i.test(p))
+    return "Bean prices 🫘:\n\n📍 Kampala: UGX 2,500–3,500/kg\n📍 Northern Uganda: UGX 2,000–3,000/kg\n\nK132 and NABE varieties most popular. Season B (Oct–Dec) typically gives better prices. High demand from schools, hospitals, and urban markets.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find bean listings]";
   if (/price|prices|live price|market price|today.*price|price.*today/i.test(p))
-    return "Current Kampala prices:\n📈 Maize: UGX 750/kg ↑\n📈 Matooke: UGX 950/bunch ↓\n📈 Tomatoes: UGX 1,800/kg ↑\n☕ Coffee: UGX 12,000/kg ↑\n📈 Avocado: UGX 800/kg ↑\n📈 Vanilla: UGX 120,000/kg ↑\n\nSee all live prices: [NAVIGATE:prices]";
+    return "Here are today's Kampala market prices 📊:\n\n🌽 Maize: UGX 750/kg ↑\n🍌 Matooke: UGX 950/bunch ↓\n🍅 Tomatoes: UGX 1,800/kg ↑\n☕ Coffee: UGX 12,000/kg ↑\n🥑 Avocado: UGX 800/kg ↑\n🌿 Vanilla: UGX 120,000/kg ↑\n🫘 Beans: UGX 3,000/kg →\n\nThese are AgriBridge farmer prices — often 20–40% better than middlemen offer.\n\n[SUGGEST:prices:📊 See full live prices table]";
 
-  // ── CROP DISEASES ───────────────────────────────────────
-  if (/yellow.*leaf|leaf.*yellow|chlorosis/i.test(p)) return "Yellow leaves can mean nitrogen deficiency, cassava mosaic virus, or maize streak virus. Go to the AI Crop Doctor for precise diagnosis. [NAVIGATE:doctor]";
-  if (/brown.*spot|blight/i.test(p)) return "Brown spots usually indicate fungal blight (Alternaria or Phytophthora). Apply Mancozeb 80WP every 10–14 days. Get full diagnosis: [NAVIGATE:doctor]";
-  if (/fall.*armyworm|armyworm/i.test(p)) return "Fall Armyworm: Apply Emamectin benzoate (Proclaim) into the whorl early morning. Push-pull method with Desmodium plants prevents infestations. [NAVIGATE:doctor]";
-  if (/cassava.*mosaic|mosaic/i.test(p)) return "Cassava Mosaic Disease: Plant CMD-resistant varieties (NAROCAS 1, TME 14). Control whitefly vectors with neem oil. Remove and burn infected plants. [NAVIGATE:doctor]";
+  // ── CROP DISEASES — give advice in chat, suggest doctor for follow-up ───
+  if (/yellow.*leaf|leaf.*yellow|chlorosis/i.test(p))
+    return "Yellow leaves 🍂 — most common causes:\n\n1. Nitrogen deficiency (uniform yellowing, starts from older leaves) → Apply CAN or Urea fertiliser\n2. Cassava Mosaic Virus (mosaic yellow pattern) → Remove infected plants, plant resistant varieties\n3. Maize Streak Virus (yellow streaks on maize) → Control leafhoppers, plant resistant varieties\n4. Waterlogging (all leaves yellow) → Improve drainage\n\nWhich crop is affected? I can give more specific advice, or use the AI Crop Doctor to upload a photo for instant diagnosis.";
+  if (/brown.*spot|blight/i.test(p))
+    return "Brown spots or blight 🍃 — likely causes:\n\n• Early Blight (Alternaria): Brown spots with yellow rings, starts on lower leaves. Apply Mancozeb 80WP every 10–14 days.\n• Late Blight (Phytophthora): Water-soaked spots turning brown fast. Use Ridomil or Metalaxyl. Very destructive — act immediately.\n• Bacterial Blight: Angular spots, often with yellow halo. Apply copper-based fungicide.\n\nWhat crop is this on? Tomato, potato, bean?";
+  if (/fall.*armyworm|armyworm/i.test(p))
+    return "Fall Armyworm 🐛 — urgent action needed!\n\n1. Apply Emamectin benzoate (Proclaim 5SG) into the maize whorl, early morning\n2. Coragen (Chlorantraniliprole) is very effective, lasts longer\n3. Neem oil spray as a low-cost alternative\n4. Push-pull intercropping with Desmodium + Napier grass prevents future attacks\n\nCheck all plants — armyworm spreads fast across a field in 24–48 hours. How bad is the infestation?";
+  if (/cassava.*mosaic|mosaic/i.test(p))
+    return "Cassava Mosaic Disease (CMD) 🌿:\n\nSymptoms: Yellow-green mosaic pattern on leaves, twisted or small leaves, reduced yield.\n\n✅ What to do:\n• Remove and burn infected plants immediately\n• Plant CMD-resistant varieties: NAROCAS 1, TME 14, NASE 14\n• Control whitefly vectors with neem oil spray\n• Get clean planting material from certified nurseries\n\nIs this affecting your whole field or just a few plants?";
   if (/disease|sick.*crop|crop.*problem|diagnose|doctor/i.test(p))
-    return "Our AI Crop Doctor is free! 🩺 Describe your crop problem or choose your crop and symptom to get instant expert advice. [NAVIGATE:doctor]";
+    return "Tell me more about the problem 🩺 and I'll help diagnose it!\n\nDescribe:\n• Which crop? (maize, tomato, cassava, beans…)\n• What do the leaves/stem/fruit look like? (yellow, brown spots, wilting, holes…)\n• When did it start?\n• How many plants are affected?\n\nOr use the AI Crop Doctor for instant visual diagnosis:\n\n[SUGGEST:doctor:🩺 Open AI Crop Doctor]";
 
-  // ── PLATFORM NAVIGATION ─────────────────────────────────
-  if (/marketplace|browse.*market|buy.*produce|find.*produce|shop/i.test(p)) return "Opening the Marketplace — fresh produce from Uganda's farms, zero middlemen! [NAVIGATE:market]";
-  if (/list.*produce|sell.*crop|post.*listing|sell.*my|i want to sell/i.test(p)) return "Listing your produce is FREE and takes 60 seconds! Click '+ List Produce' on the Marketplace page. Buyers contact you directly. [NAVIGATE:market]";
-  if (/list.*animal|sell.*animal|sell.*cattle|sell.*goat/i.test(p)) return "List your animals free on our Animals Marketplace! Click '+ List Animal' on the Animals page. [NAVIGATE:animals]";
-  if (/training|video|learn|course|farming tips|how to grow/i.test(p)) return "Free farming training videos — soil preparation, post-harvest, pest management, mobile money, and more! [NAVIGATE:training]";
-  if (/ussd|\*789|basic phone|no internet|feature phone|any phone/i.test(p)) return "Dial *789# on ANY MTN or Airtel phone — even basic Nokia or Tecno — to access AgriBridge without internet! Check prices, list produce, find buyers all via USSD. [NAVIGATE:ussd]";
-  if (/supply|seeds|fertilizer|tools|pesticide|agro.?input/i.test(p)) return "Browse certified seeds, fertilizers, pesticides, and farming tools in our Supply Store — delivered to your farm! [NAVIGATE:supply]";
-  if (/track.*order|my order|order status|where.*delivery/i.test(p)) return "Check your order status on the Delivery Tracker page — enter your order reference (AB-XXXXX) or tracking code (TRK-XXXXX). [TRACK_ORDERS]";
-  if (/dashboard|my account|my.*listings|my.*orders|my.*stats/i.test(p)) return "Your personal dashboard shows your listings, orders, and earnings. [NAVIGATE:dashboard]";
-  if (/community|forum|ask.*farmer|other farmer/i.test(p)) return "Join the AgriBridge Community to share tips, price updates and get advice from 10,000+ Ugandan farmers! [NAVIGATE:community]";
-  if (/about|who.*agribridge|what.*platform|investor|pitch/i.test(p)) return "AgriBridge is Uganda's #1 farm-to-table platform — connecting farmers directly to buyers with live prices, mobile money, AI tools, and USSD on any phone. [NAVIGATE:about]";
-  if (/contact|phone number|email|support|help desk|call/i.test(p)) return "Contact AgriBridge:\n📞 +256 755 966 690 (call/WhatsApp)\n✉️ agribrige@gmail.com\n📱 USSD: *789#\n\n[NAVIGATE:contact]";
-  if (/register|sign up|join|create account/i.test(p)) return "Join AgriBridge free! You need your MTN or Airtel phone number. Registration takes under 2 minutes — tap 'Join Free' at the top of the screen.";
-  if (/log.*in|login|sign in/i.test(p)) return "Tap 'Log In' at the top right. Use your phone number and password. Forgot password? Call +256 755 966 690.";
+  // ── PLATFORM NAVIGATION — only navigate when user clearly wants to go ───
+  if (/^(go to|take me to|open|show me the|navigate to)\s*(market|marketplace)/i.test(p))
+    return "Opening the Marketplace for you! 🛒 [NAVIGATE:market][NAV_AUTO]";
+  if (/marketplace|browse.*market|buy.*produce|find.*produce|shop/i.test(p))
+    return "The AgriBridge Marketplace has 500+ fresh produce listings from verified farmers across Uganda — zero middlemen, direct farm prices. 🌾\n\nYou can filter by crop, district, or price.\n\n[SUGGEST:market:🛒 Open Marketplace]";
+  if (/list.*produce|sell.*crop|post.*listing|sell.*my|i want to sell/i.test(p))
+    return "Listing your produce on AgriBridge is FREE! 🌾\n\nHere's how:\n1. Log in (or create a free account)\n2. Tap '+ List Produce' on the Marketplace page\n3. Add crop name, quantity, price, district and photo\n4. Buyers across Uganda see it instantly\n\nIt takes under 2 minutes.\n\n[SUGGEST:market:📝 Go to Marketplace to list]";
+  if (/list.*animal|sell.*animal|sell.*cattle|sell.*goat/i.test(p))
+    return "List your animals on AgriBridge free! 🐄\n\nSupported: cattle, goats, pigs, poultry, fish, bees, rabbits.\n\nTips for a fast sale:\n• Add a clear photo\n• State age, breed, and health certificate status\n• Include your district for local buyers\n\n[SUGGEST:animals:🐄 Open Animals page]";
+  if (/training|video|learn|course|farming tips|how to grow/i.test(p))
+    return "AgriBridge has free farming training videos 🎓 covering:\n\n• Soil preparation and composting\n• Post-harvest handling and storage\n• Pest and disease management\n• Mobile money for farmers\n• Record keeping and profit tracking\n\nAll videos work offline once loaded.\n\n[SUGGEST:training:🎓 Open Training videos]";
+  if (/ussd|\*789|basic phone|no internet|feature phone|any phone/i.test(p))
+    return "AgriBridge works on ANY phone via USSD 📱\n\nDial *789# on MTN or Airtel — no smartphone needed, no internet required. Works on basic Nokia, Itel, Tecno — any phone with a SIM.\n\nVia USSD you can:\n• Check live prices\n• List produce\n• Find buyers\n• Place orders\n• Get crop advice\n\n[SUGGEST:ussd:📱 See USSD guide]";
+  if (/supply|seeds|fertilizer|tools|pesticide|agro.?input/i.test(p))
+    return "AgriBridge Supply Store 🌱 has certified:\n• Seeds (maize, beans, tomato, cabbage varieties)\n• Fertilisers (CAN, DAP, Urea, NPK)\n• Pesticides and fungicides (approved brands)\n• Farming tools and irrigation equipment\n\nAll delivered to your farm or collection point.\n\n[SUGGEST:supply:🌱 Browse Supply Store]";
+  if (/track.*order|my order|order status|where.*delivery/i.test(p))
+    return "To track your order 🚚:\n\n1. Go to Order Tracking\n2. Enter your order reference (AB-XXXXX) or tracking code (TRK-XXXXX)\n3. See real-time delivery status\n\nYou'll also get SMS updates at each stage.\n\n[SUGGEST:delivery:🚚 Open Order Tracker]";
+  if (/dashboard|my account|my.*listings|my.*orders|my.*stats/i.test(p))
+    return "Your Dashboard shows 📊:\n• All your active listings\n• Order history and earnings\n• Farm performance stats\n• Buyer messages\n\n[SUGGEST:dashboard:📊 Open my Dashboard]";
+  if (/community|forum|ask.*farmer|other farmer/i.test(p))
+    return "The AgriBridge Community 👥 connects 10,000+ Ugandan farmers and buyers.\n\nShare tips, post price updates, ask questions, and get advice from people farming the same crops in your district.\n\n[SUGGEST:community:👥 Open Community]";
+  if (/about|who.*agribridge|what.*platform|investor|pitch/i.test(p))
+    return "AgriBridge is Uganda's farm-to-table platform 🌍 built to remove middlemen and give farmers fair prices.\n\nKey facts:\n• Founded in Kampala, Uganda\n• Serves farmers across all districts\n• Supports crops AND livestock\n• Works via app AND USSD *789# (any phone)\n• Payments via MTN MoMo and Airtel Money\n• AI tools: crop doctor, animal doctor, price forecasts\n\nAnything specific you'd like to know?\n\n[SUGGEST:about:ℹ️ Learn more about AgriBridge]";
+  if (/contact|phone number|email|support|help desk|call/i.test(p))
+    return "AgriBridge support 📞:\n\n📱 Call/WhatsApp: +256 755 966 690\n✉️ Email: agribrige@gmail.com\n📲 USSD: *789# (24/7, any network)\n\nWe're based in Kampala and respond within a few hours on weekdays. How can I help you right now?\n\n[SUGGEST:contact:📞 Open Contact page]";
+  if (/register|sign up|join|create account/i.test(p))
+    return "Joining AgriBridge is FREE! 🎉\n\nYou need:\n• Your MTN or Airtel phone number\n• A password of your choice\n• Your district (for local buyers to find you)\n\nTakes under 2 minutes. Tap 'Join Free' at the top of the screen. As a farmer you can immediately list produce and animals. As a buyer you can order from day one.\n\nShall I walk you through the registration?";
+  if (/log.*in|login|sign in/i.test(p))
+    return "To log in 🔐:\n\n1. Tap 'Log In' at the top right\n2. Enter your phone number or email\n3. Enter your password\n\nForgot your password? Call +256 755 966 690 or use 'Forgot Password' on the login screen.\n\nAre you having trouble logging in? Tell me and I'll help.";
 
   // ── PAYMENT ─────────────────────────────────────────────
-  if (/mtn|mobile money|momo|payment|pay|airtel money/i.test(p)) return "AgriBridge supports:\n💳 MTN Mobile Money (*165#)\n📲 Airtel Money (*185#)\n💵 Cash on Delivery\n💳 Card (Visa/Mastercard)\n\nAll payments are secure. Farmers receive funds within 24 hours of confirmed delivery.";
-  if (/delivery|transport|deliver|shipping|delivery fee/i.test(p)) return "AgriBridge delivery is arranged after the farmer confirms your order. The delivery fee depends on distance and is not included in the online produce total. You can follow recorded status updates on your order page. [TRACK_ORDERS]";
+  if (/mtn|mobile money|momo|payment|pay|airtel money/i.test(p))
+    return "AgriBridge payment options 💳:\n\n• MTN Mobile Money (*165# or via app)\n• Airtel Money (*185# or via app)\n• Cash on Delivery\n• Visa / Mastercard\n\nAll payments are secure. Farmers receive funds within 24 hours of confirmed delivery. No hidden charges.\n\nAre you trying to pay for an order, or do you have a payment issue?";
+  if (/delivery|transport|deliver|shipping|delivery fee/i.test(p))
+    return "AgriBridge delivery 🚚:\n\nDelivery is arranged after the farmer confirms your order. The fee depends on distance and your district — it's quoted separately and not in the online produce total.\n\nTypical fees:\n• Kampala city: UGX 5,000–15,000\n• Within 50km: UGX 15,000–40,000\n• Upcountry: varies by route\n\nYou get SMS updates at each stage. Need to track an existing order?";
 
   // ── WEATHER/SEASON ──────────────────────────────────────
-  if (/weather|rain|planting.*season|when to plant|best.*time.*plant/i.test(p)) return "Uganda has 2 main rain seasons:\n🌱 Season A: March–May — plant maize, beans, tomatoes\n🌱 Season B: Oct–Dec — plant quick-maturing varieties\n\nRight now (April/May 2026) is excellent planting season! See the planting calendar: [NAVIGATE:crops]";
-  if (/best crop|most profitable|which crop|what to grow|high value/i.test(p)) return "Most profitable Uganda crops right now:\n1. 🌿 Vanilla (UGX 100,000+/kg)\n2. 🥑 Avocado (high export demand)\n3. ☕ Coffee (consistent price)\n4. 🍈 Passion fruit\n5. 🍅 Tomatoes (high urban demand)\n\nFor animals: Friesian dairy cows and broiler chickens give fastest returns!";
+  if (/weather|rain|planting.*season|when to plant|best.*time.*plant/i.test(p))
+    return "Uganda planting seasons 🌱:\n\n🌧️ Season A (Long rains): March–May\n→ Plant: maize, beans, tomatoes, groundnuts\n\n🌧️ Season B (Short rains): October–December\n→ Plant: quick-maturing varieties, vegetables\n\n☀️ Dry seasons (June–August, Jan–Feb):\n→ Good for irrigation farming, harvesting, drying\n\nWhat crop are you planning to plant? I can give you specific timing advice.";
+  if (/best crop|most profitable|which crop|what to grow|high value/i.test(p))
+    return "Most profitable Uganda crops right now 💰:\n\n1. 🌿 Vanilla (UGX 50,000–200,000/kg) — highest value\n2. 🥑 Avocado — growing export demand, low inputs\n3. ☕ Coffee — consistent price, year-round income\n4. 🍈 Passion fruit — fast returns, urban demand\n5. 🍅 Tomatoes — high urban demand, quick cycle\n\nFor livestock:\n🐄 Friesian dairy cows — daily income from milk\n🐓 Broiler chickens — fastest return (6–8 weeks)\n\nWhat's your land size and district? I can suggest what works best for you.";
 
   // ── USER-SPECIFIC ───────────────────────────────────────
   if (/who am i|my profile|my name|am i logged in/i.test(p)) {
-    if (user) return `You're logged in as ${user.name} (${user.role||'farmer'}) from ${user.district||'Uganda'}. You have ${basket.length} item(s) in your basket.`;
-    return "You're not logged in. Tap 'Join Free' or 'Log In' at the top to access your personal dashboard, list produce, and track orders.";
+    if (user) return `You're logged in as ${user.name} (${user.role||'farmer'}) from ${user.district||'Uganda'}. 👤\n\nYou have ${basket.length} item(s) in your basket. Want to see your dashboard or manage your listings?`;
+    return "You're not logged in yet. 👤\n\nTap 'Join Free' to create a free account, or 'Log In' if you already have one. Logging in lets you manage listings, track orders, and access your farm dashboard.";
   }
   if (/how many.*basket|basket.*count|items.*basket/i.test(p))
-    return basket.length ? `You have ${basket.length} item(s) in your basket. Total: UGX ${getBasketTotals().total.toLocaleString()}. [OPEN_BASKET]` : "Your basket is empty. [NAVIGATE:market]";
+    return basket.length
+      ? `You have ${basket.length} item(s) in your basket 🛒 — total UGX ${getBasketTotals().total.toLocaleString()}.\n\nWant to review your basket, continue shopping, or go to checkout?`
+      : "Your basket is empty right now 🛒. Browse the Marketplace to find fresh produce, or the Animals section for livestock. What are you looking for?";
 
   // ── THANKFUL/SMALLTALK ──────────────────────────────────
-  if (/thank|thanks|ok|okay|great|perfect|good|excellent|wonderful/i.test(p))
-    return "You're welcome! 😊 I'm here 24/7. Ask me about crops, animals, prices, diseases, your orders, or anything AgriBridge!";
+  if (/thank|thanks|asante|webale/i.test(p))
+    return "You're welcome! 😊 Happy to help. Is there anything else about AgriBridge, farming, or prices I can assist with?";
+  if (/ok|okay|alright|got it|understood|sure|noted/i.test(p))
+    return "Great! 👍 Just ask if you need anything else — prices, crop advice, your orders, or anything else.";
+  if (/^(good|great|excellent|perfect|wonderful|amazing|nice|cool|awesome)/i.test(p))
+    return "Glad to hear that! 😊 Anything else I can help you with?";
   if (/help|what can you|what do you do|commands|options/i.test(p))
-    return "Here's what I can do:\n🔍 Find crops & animals\n📊 Show live prices\n🛒 Add items to basket & checkout\n🩺 Diagnose crop & animal diseases\n🚚 Track your orders\n📝 Guide you to list produce/animals\n🎓 Show training videos\n📱 Explain USSD *789#\n\nJust ask in plain English — or Luganda!";
+    return "Here's what I can help with 🤖:\n\n📊 Crop & animal prices (just ask \"price of maize\")\n🌾 Growing advice (planting, soil, harvest timing)\n🩺 Disease diagnosis (describe symptoms, I'll advise)\n🛒 Find produce or animals to buy\n📝 Guide you to list and sell your produce\n🚚 Track your orders\n📱 Explain USSD *789# access\n💰 Payment options and delivery\n🎓 Free training videos\n\nJust ask in plain English — or Luganda, Runyankole, or any language you prefer!";
 
   // ── LUGANDA BASIC SUPPORT ───────────────────────────────
-  if (/webale|nyo|gyebale/i.test(p)) return "Gyebale nyo! 👋 Ndi ku kukuyamba bulijjo. Noonya ebibala, ebibala by'abalimi oba bbeeyi za leero?";
-  if (/sseko|sente|bbeeyi/i.test(p)) return "Bbeeyi za leero: Maize UGX 750/kg · Matooke UGX 950/bunch · Tomatoes UGX 1,800/kg · Coffee UGX 12,000/kg [NAVIGATE:prices]";
+  if (/gyebale|webale.*nyo|nyo.*webale/i.test(p)) return "Gyebale nyo! 👋 Ndi ku kukuyamba bulijjo. Oli wa ndowooza ki?";
+  if (/sseko|sente|bbeeyi/i.test(p)) return "Bbeeyi za leero mu Kampala 📊:\n• Kasooli (Maize): UGX 750/kg\n• Matooke: UGX 950/ekitooke\n• Kamati (Tomato): UGX 1,800/kg\n• Kawuufu (Coffee): UGX 12,000/kg\n\nOyagala okukikiriza mu ttaabulaamu ery'ebbeeyi?";
 
-  // ── SMART CATCH-ALL — extract intent from any free-form question ───────────
-  // Crop name in question → prices or doctor
-  const cropNames = ['maize','beans','tomato','matooke','coffee','vanilla','avocado','cassava',
-    'banana','sorghum','millet','rice','groundnut','sunflower','soybean','cabbage','onion',
-    'pepper','eggplant','watermelon','passion','pineapple','mango','potato','sweet potato',
-    'napier','grass','hay','silage'];
-  for (const c of cropNames) {
+  // ── SMART CATCH-ALL — answer about crop, then offer navigation ──────────
+  const cropData = {
+    maize:      {price:'UGX 700–800/kg', season:'Mar–May, Oct–Dec', tip:'Drought-tolerant LONGE 10H variety recommended'},
+    beans:      {price:'UGX 2,500–3,500/kg', season:'Mar–May, Oct–Dec', tip:'K132 variety most popular with buyers'},
+    tomato:     {price:'UGX 1,500–2,500/kg', season:'Year-round with irrigation', tip:'Stake plants and spray preventively for blight'},
+    matooke:    {price:'UGX 900–1,500/bunch', season:'Year-round', tip:'East African Highland Banana — perennial crop'},
+    coffee:     {price:'UGX 8,000–12,000/kg', season:'Harvest Oct–Feb', tip:'Robusta grows well at 1,000–1,500m altitude'},
+    vanilla:    {price:'UGX 50,000–200,000/kg', season:'Harvest Jul–Sep', tip:'Needs shade trees and hand pollination'},
+    avocado:    {price:'UGX 500–1,200/kg', season:'Feb–May, Jul–Oct', tip:'Hass variety for export commands highest prices'},
+    cassava:    {price:'UGX 300–600/kg', season:'Plant any time, harvest 9–18 months', tip:'NAROCAS 1 variety is CMD-resistant'},
+    banana:     {price:'UGX 900–1,500/bunch', season:'Year-round', tip:'Most widely grown crop in Uganda'},
+    sorghum:    {price:'UGX 500–800/kg', season:'Mar–May, Oct–Dec', tip:'Drought-tolerant, good for northern Uganda'},
+    millet:     {price:'UGX 1,000–1,500/kg', season:'Mar–Jun', tip:'Finger millet (Eleusine) is most common'},
+    rice:       {price:'UGX 2,000–3,000/kg', season:'Rainy seasons', tip:'Namche and Supa varieties popular'},
+    groundnut:  {price:'UGX 3,000–5,000/kg', season:'Mar–Jun, Oct–Dec', tip:'Popular in West Nile and Acholi regions'},
+    cabbage:    {price:'UGX 500–1,000/head', season:'Year-round', tip:'Wakiso and Kabale are main producers'},
+    onion:      {price:'UGX 1,500–3,000/kg', season:'Dry seasons', tip:'High demand, often imported — good opportunity'},
+    pepper:     {price:'UGX 5,000–10,000/kg', season:'Year-round', tip:'Capsicum and hot pepper both in demand'},
+    mango:      {price:'UGX 500–2,000/kg', season:'Oct–Jan', tip:'Tommy Atkins and Apple mango for export'},
+    pineapple:  {price:'UGX 1,000–3,000/fruit', season:'Year-round', tip:'Kayunga district is Uganda\'s pineapple hub'},
+    watermelon: {price:'UGX 2,000–5,000/fruit', season:'Dry seasons', tip:'Fast 60-day crop, high urban demand'},
+    passion:    {price:'UGX 2,000–4,000/kg', season:'Year-round', tip:'Purple passion fruit most common in Uganda'},
+    potato:     {price:'UGX 500–1,200/kg', season:'Mar–Jun, Oct–Jan', tip:'Irish potato — Kabale and Kisoro main producers'},
+    sunflower:  {price:'UGX 1,200–1,800/kg', season:'Mar–Jun', tip:'Oil crop — good market with Mukwano Industries'},
+    soybean:    {price:'UGX 1,500–2,500/kg', season:'Mar–Jun, Oct–Dec', tip:'Growing market for animal feed and human food'},
+  };
+  for (const [c, d] of Object.entries(cropData)) {
     if (p.includes(c)) {
-      if (/price|cost|how much|worth|market|sell/i.test(p))
-        return `Check live ${c} prices on our Market Prices page — updated daily from Kampala, Mbarara, Gulu and other markets. [NAVIGATE:prices]`;
-      if (/plant|grow|when|season|soil|fertilize|harvest/i.test(p))
-        return `For ${c} growing tips, visit our free Training page — videos on planting, soil care, pest control and harvest timing. [NAVIGATE:training]`;
+      if (/price|cost|how much|worth|market|sell|buying|selling/i.test(p))
+        return `${c.charAt(0).toUpperCase()+c.slice(1)} prices 📊:\n\n💰 ${d.price}\n📅 Growing season: ${d.season}\n💡 Tip: ${d.tip}\n\nThis is the AgriBridge reference price. Actual listings may vary.\n\n[SUGGEST:prices:📊 See live price table] [SUGGEST:market:🛒 Browse listings]`;
+      if (/plant|grow|when|season|soil|fertilize|harvest|how to/i.test(p))
+        return `${c.charAt(0).toUpperCase()+c.slice(1)} growing guide 🌱:\n\n📅 Season: ${d.season}\n💰 Market price: ${d.price}\n💡 Key tip: ${d.tip}\n\nWhat specifically do you need help with — soil preparation, pest control, harvest timing, or finding buyers?\n\n[SUGGEST:training:🎓 Free growing videos]`;
       if (/disease|sick|problem|yellow|brown|spot|blight|wilt|rot|pest|worm|bug/i.test(p))
-        return `For ${c} problems, use the AI Crop Doctor 🩺 — describe what you see (colour change, spots, wilting) and get instant advice. [NAVIGATE:doctor]`;
-      if (/buy|order|find|where.*get/i.test(p))
-        return `Browse ${c} listings from verified Ugandan farmers — fresh produce at fair prices. [NAVIGATE:market]`;
-      if (/sell|list|post|my.*${c}/i.test(p))
-        return `List your ${c} for free — takes under a minute! Buyers across Uganda will see it instantly. [NAVIGATE:market]`;
-      return `I can help with ${c}! Ask me about its price, how to grow it, any disease signs, or find buyers. [NAVIGATE:market]`;
+        return `For ${c} disease problems 🩺, describe what you see:\n• Colour changes (yellow, brown, purple)?\n• Spots, streaks, or patches?\n• Wilting or stunted growth?\n• Pests visible?\n\nTell me the symptoms and I'll advise on treatment.\n\n[SUGGEST:doctor:🩺 Open AI Crop Doctor]`;
+      if (/buy|order|find|where.*get|looking for/i.test(p))
+        return `Looking for ${c} to buy? 🛒\n\nAgriBridge has verified farmer listings across Uganda at fair prices — no middlemen. You can filter by district to find produce near you.\n\n[SUGGEST:market:🛒 Browse ${c} listings]`;
+      if (/sell|list|post/i.test(p))
+        return `Selling your ${c} on AgriBridge is free! 🌾\n\nCurrent market price: ${d.price}\n\nTips to sell faster:\n• Add a clear photo\n• State quantity and quality grade\n• Include your district\n\n[SUGGEST:market:📝 Create a listing]`;
+      return `I can help you with ${c}! 🌾\n\nCurrent price: ${d.price}\nSeason: ${d.season}\n\nWhat would you like to know?\n• Prices and market trends\n• How to grow it\n• Disease or pest problems\n• Find buyers or sellers`;
     }
   }
-  // "how do I" / "how to" → training or doctor
-  if (/how (do|can|to|should)/i.test(p))
-    return "Great question! Try the free Training page 🎓 — step-by-step farming guides. Or ask me more specifically e.g. \"How do I grow maize?\" and I'll give you exact advice. [NAVIGATE:training]";
-  // "where" → navigation help
+
+  // "how do I" / "how to" → answer, not just redirect
+  if (/how (do|can|to|should) i/i.test(p))
+    return "Good question! Tell me more specifically what you want to do 🤔\n\nFor example:\n• \"How do I grow maize?\" → I'll give you a step-by-step guide\n• \"How do I sell my produce?\" → I'll walk you through listing\n• \"How do I pay with MTN MoMo?\" → I'll explain the process\n• \"How do I track my order?\" → I'll open the tracker\n\nWhat are you trying to do?";
+  // "where" → help without auto-navigating
   if (/^where\b/i.test(p) || /where (is|are|can|do)/i.test(p))
-    return "I can take you anywhere on AgriBridge! Try:\n• \"Go to marketplace\" 🛒\n• \"Show prices\" 📊\n• \"Open my dashboard\" 📈\n• \"Find the AI doctor\" 🩺\n• \"Training videos\" 🎓\n\nOr just describe what you need and I'll navigate for you!";
-  // "what is" / "explain" → about/training
+    return "I can take you anywhere on AgriBridge 🗺️\n\nMain pages:\n• Marketplace 🛒 — buy fresh produce\n• Animals 🐄 — buy/sell livestock\n• Prices 📊 — live market prices\n• AI Doctor 🩺 — diagnose crop/animal issues\n• Training 🎓 — free farming videos\n• My Dashboard 📈 — your listings and orders\n\nWhere do you want to go, or what are you looking for?";
+  // "what is" / "explain"
   if (/what is|what are|explain|tell me about|meaning of/i.test(p))
-    return `Good question! If it's about farming in Uganda, the Training page has free guides. For platform features, just ask me directly — I know everything about AgriBridge. [NAVIGATE:training]`;
-  // Numbers / UGX questions
-  if (/ugx|shilling|money|budget|profit|earn|income|revenue/i.test(p))
-    return "For earnings and market data, check the Live Prices page 📊 — it shows today's buying and selling prices across Uganda. For your personal earnings, visit your Dashboard. [NAVIGATE:prices]";
-  // Catch-all with smart suggestions based on words used
+    return "Happy to explain! 🤔 Could you be a bit more specific?\n\nFor example:\n• \"What is ECF?\" → I'll explain East Coast Fever\n• \"What is USSD *789#?\" → I'll explain offline access\n• \"What is AgriBridge?\" → I'll explain the platform\n• \"What are the best crops right now?\" → I'll give you rankings\n\nWhat would you like me to explain?";
+  // UGX / money questions
+  if (/ugx|shilling|profit|earn|income|revenue|how much.*make/i.test(p))
+    return "Profitability depends on your crop and farm size 💰\n\nQuick estimates per acre:\n• Maize: UGX 800,000–1,500,000/season\n• Tomatoes: UGX 2,000,000–5,000,000/season\n• Vanilla: UGX 10,000,000+/year (after 3 years)\n• Broiler chickens: UGX 500,000–1,000,000/cycle (45 days)\n\nWhat crop or animal are you planning? I can give a more precise estimate.";
+
+  // Catch-all — be conversational, not just suggestive
   const suggestions = [];
-  if (/buy|order|fresh|produce|food/i.test(p)) suggestions.push('🛒 "Show me the marketplace"');
-  if (/sell|list|farm|farmer|crop/i.test(p)) suggestions.push('📝 "I want to list my produce"');
-  if (/price|cost|cheap|expensive/i.test(p)) suggestions.push('📊 "What are today\'s prices?"');
-  if (/sick|disease|problem|help/i.test(p)) suggestions.push('🩺 "Diagnose my crop problem"');
+  if (/buy|order|fresh|produce|food/i.test(p)) suggestions.push('🛒 What produce are you looking to buy?');
+  if (/sell|list|farm|farmer|crop/i.test(p)) suggestions.push('📝 What would you like to sell or list?');
+  if (/price|cost|cheap|expensive/i.test(p)) suggestions.push('📊 Which crop or animal price do you need?');
+  if (/sick|disease|problem|help/i.test(p)) suggestions.push('🩺 What symptoms is your crop or animal showing?');
   if (suggestions.length) {
-    return `I think you're asking about: "${prompt.substring(0,60)}${prompt.length>60?'…':''}"\n\nDid you mean:\n${suggestions.join('\n')}\n\nTry rephrasing and I'll give you a precise answer! 🌾`;
+    return `I want to make sure I give you the right answer 🌾\n\n${suggestions.join('\n')}\n\nTell me a bit more and I'll give you exactly what you need.`;
   }
-  return `I didn't quite catch that — I'm best with farming questions! Try:\n\n🌾 "What's the price of maize today?"\n🐄 "Show me cattle for sale"\n🩺 "My tomato leaves are turning yellow"\n🛒 "Add beans to my basket"\n📱 "How does USSD *789# work?"\n\nOr tap one of the quick buttons above! 👆`;
+  return `I didn't quite catch that — could you say more? 🤔\n\nI can help with:\n🌽 Crop and animal prices\n🌱 Planting and growing advice\n🩺 Disease and pest problems\n🛒 Buying or selling produce\n🚚 Order tracking\n📱 USSD *789# access\n\nJust describe what you need in your own words — no special commands required!`;
 }
 
 // ── VOICE INPUT ──────────────────────────────────────────
