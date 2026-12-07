@@ -354,6 +354,14 @@ img{max-width:100%}
 .pm-icon{font-size:1.5rem;margin-bottom:4px}
 .pm-label{font-weight:700;font-size:0.82rem}
 .pm-sub{color:var(--text2);font-size:0.72rem;margin-top:2px}
+/* ── New 2-step checkout method buttons ── */
+.co-method-btn{width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--bg3);border:2px solid var(--border);border-radius:16px;cursor:pointer;text-align:left;font-family:inherit;color:var(--text);transition:border-color .18s,background .18s}
+.co-method-btn:hover,.co-method-btn:focus{border-color:var(--green);background:rgba(23,224,107,.06);outline:none}
+.co-method-icon{font-size:1.6rem;flex-shrink:0;width:38px;text-align:center}
+.co-method-info{flex:1;display:flex;flex-direction:column;gap:2px}
+.co-method-name{font-weight:700;font-size:0.95rem}
+.co-method-sub{font-size:0.75rem;color:var(--text2)}
+.co-method-arrow{font-size:1.3rem;color:var(--text2);flex-shrink:0}
 .card-form{background:var(--bg3);border:1.5px solid var(--green);border-radius:14px;padding:14px}
 .card-form label{display:block;font-size:0.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.04em;margin:10px 0 4px}
 .card-form label:first-child{margin-top:0}
@@ -5093,27 +5101,128 @@ AgriBridge service</div>
 <!-- Checkout modal -->
 <div class="checkout-modal" id="checkoutModal">
   <div class="checkout-box">
-    <div id="checkoutStep1">
+
+    <!-- ═══ PANEL A: Pick your payment method ═══ -->
+    <div id="checkoutPanelA">
       <div class="checkout-header">
-        <h3>🛒 Place Your Order</h3>
+        <h3 style="font-size:1.05rem;margin:0">Pay for your order</h3>
         <button class="checkout-close-btn" onclick="closeCheckout()" aria-label="Close">✕</button>
       </div>
-      <!-- Order summary -->
-      <div class="checkout-section-label">Order Summary</div>
-      <div class="checkout-summary" id="checkoutSummaryText"></div>
-      <!-- Payment method -->
-      <div class="checkout-section-label">Payment Method</div>
-      <div class="pay-methods">
-        <div class="pay-method selected" id="pm-momo" onclick="selectPayMethod('momo')"><div class="pm-icon">📱</div><div class="pm-label">MTN MoMo</div><div class="pm-sub">*165#</div></div>
-        <div class="pay-method" id="pm-airtel" onclick="selectPayMethod('airtel')"><div class="pm-icon">📲</div><div class="pm-label">Airtel Money</div><div class="pm-sub">*185#</div></div>
-        <div class="pay-method" id="pm-card" onclick="selectPayMethod('card')"><div class="pm-icon">💳</div><div class="pm-label">Card Payment</div><div class="pm-sub">Visa / Mastercard</div></div>
-        <div class="pay-method" id="pm-pesapal" onclick="selectPayMethod('pesapal')" style="display:none"><div class="pm-icon">🔐</div><div class="pm-label">Pesapal</div><div class="pm-sub">Card · Mobile money</div></div>
-        <div class="pay-method" id="pm-cash" onclick="selectPayMethod('cash')"><div class="pm-icon">💵</div><div class="pm-label">Cash on Delivery</div><div class="pm-sub">Pay on arrival</div></div>
-        <div class="pay-method" id="pm-bank" onclick="selectPayMethod('bank')"><div class="pm-icon">🏦</div><div class="pm-label">Bank Transfer</div><div class="pm-sub">Pay at your bank</div></div>
+      <!-- Compact order total pill -->
+      <div id="coTotalPill" style="display:flex;justify-content:space-between;align-items:center;background:var(--bg3);border-radius:12px;padding:10px 16px;margin-bottom:20px;font-size:0.88rem">
+        <span style="color:var(--text2)">Total</span>
+        <span id="coTotalAmt" style="font-weight:800;font-size:1.05rem;color:var(--green)">UGX 0</span>
+      </div>
+      <!-- Big method buttons -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <button class="co-method-btn" id="pm-momo" onclick="coPickMethod('momo')">
+          <span class="co-method-icon">📱</span>
+          <span class="co-method-info"><span class="co-method-name">MTN Mobile Money</span><span class="co-method-sub">Instant push to *165#</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+        <button class="co-method-btn" id="pm-airtel" onclick="coPickMethod('airtel')">
+          <span class="co-method-icon">📲</span>
+          <span class="co-method-info"><span class="co-method-name">Airtel Money</span><span class="co-method-sub">Instant push to *185#</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+        <button class="co-method-btn" id="pm-card" onclick="coPickMethod('card')">
+          <span class="co-method-icon">💳</span>
+          <span class="co-method-info"><span class="co-method-name">Card Payment</span><span class="co-method-sub">Visa · Mastercard · secure page</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+        <button class="co-method-btn" id="pm-cash" onclick="coPickMethod('cash')">
+          <span class="co-method-icon">💵</span>
+          <span class="co-method-info"><span class="co-method-name">Cash on Delivery</span><span class="co-method-sub">Pay the farmer when it arrives</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+        <button class="co-method-btn" id="pm-bank" onclick="coPickMethod('bank')">
+          <span class="co-method-icon">🏦</span>
+          <span class="co-method-info"><span class="co-method-name">Bank Transfer</span><span class="co-method-sub">Pay directly at your bank</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+        <button class="co-method-btn" id="pm-pesapal" onclick="coPickMethod('pesapal')" style="display:none">
+          <span class="co-method-icon">🔐</span>
+          <span class="co-method-info"><span class="co-method-name">Pesapal</span><span class="co-method-sub">Card or mobile money via Pesapal</span></span>
+          <span class="co-method-arrow">›</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ═══ PANEL B: Confirm & Pay ═══ -->
+    <div id="checkoutPanelB" style="display:none">
+      <div class="checkout-header">
+        <button class="checkout-close-btn" onclick="coBackToA()" aria-label="Back" style="font-size:1.1rem;padding:0">‹ Back</button>
+        <button class="checkout-close-btn" onclick="closeCheckout()" aria-label="Close">✕</button>
+      </div>
+      <!-- Selected method badge -->
+      <div id="coMethodBadge" style="display:flex;align-items:center;gap:12px;background:var(--bg3);border-radius:14px;padding:14px 16px;margin-bottom:20px">
+        <span id="coMethodIcon" style="font-size:1.8rem"></span>
+        <div>
+          <div id="coMethodName" style="font-weight:700;font-size:1rem"></div>
+          <div id="coMethodSub" style="font-size:0.76rem;color:var(--text2)"></div>
+        </div>
+        <div style="margin-left:auto;text-align:right">
+          <div style="font-size:0.72rem;color:var(--text2)">TOTAL</div>
+          <div id="coTotalAmt2" style="font-weight:800;font-size:1.05rem;color:var(--green)"></div>
+        </div>
       </div>
 
-      <!-- Card: on-page fields when direct charging is enabled, otherwise Flutterwave's secure page -->
-      <div id="cardInfoPanel" style="display:none;margin-top:10px">
+      <!-- Mobile money: phone number entry -->
+      <div id="coPhoneSection" style="display:none">
+        <div style="font-size:0.78rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Mobile money number</div>
+        <input id="payPhone" type="tel" inputmode="tel" placeholder="e.g. 0771 234 567"
+          style="width:100%;padding:14px 16px;background:var(--bg3);border:2px solid var(--border);border-radius:14px;color:var(--text);font-family:inherit;font-size:1.1rem;font-weight:600;box-sizing:border-box;letter-spacing:.03em;transition:border-color .2s"
+          onfocus="this.style.borderColor='var(--green)'" onblur="this.style.borderColor='var(--border)'">
+        <div style="font-size:0.75rem;color:var(--text2);margin-top:8px;line-height:1.5">📲 You'll get a push notification on this number. Approve with your PIN to complete payment.</div>
+      </div>
+
+      <!-- Card: redirect notice -->
+      <div id="coCardSection" style="display:none;background:var(--bg3);border:1.5px solid var(--green);border-radius:14px;padding:16px;text-align:center">
+        <div style="font-size:2rem;margin-bottom:8px">🔒</div>
+        <div style="font-weight:700;margin-bottom:6px">Secure card page</div>
+        <div style="font-size:0.82rem;color:var(--text2);line-height:1.5">You'll enter your card details on <strong style="color:var(--text)">Flutterwave's secure page</strong>. AgriBridge never sees your card number.</div>
+      </div>
+
+      <!-- Cash / Bank info -->
+      <div id="coCashSection" style="display:none;background:var(--bg3);border-radius:14px;padding:16px;font-size:0.85rem;line-height:1.6;color:var(--text2)">
+        Your order is placed and the farmer is notified. Pay in cash when your items arrive.
+      </div>
+      <div id="coBankSection" style="display:none">
+        <div style="background:var(--bg3);border-radius:14px;padding:16px">
+          <div id="bankAccountsList" style="font-size:0.85rem;line-height:1.5"></div>
+          <div id="bankContactNote" style="display:none;font-size:0.82rem;line-height:1.5;color:var(--text2)">Your order is placed as <strong style="color:var(--text)">unpaid</strong>. Contact support on <strong style="color:var(--text)">+256 755 966 690</strong> or <strong style="color:var(--text)">agribrige@gmail.com</strong> with your order reference to get bank details.</div>
+        </div>
+      </div>
+      <!-- Pesapal -->
+      <div id="coPesapalSection" style="display:none;background:var(--bg3);border:1.5px solid var(--green);border-radius:14px;padding:16px;text-align:center">
+        <div style="font-size:2rem;margin-bottom:8px">🔐</div>
+        <div style="font-weight:700;margin-bottom:6px">Pay with Pesapal</div>
+        <div style="font-size:0.82rem;color:var(--text2);line-height:1.5">You'll pay on <strong style="color:var(--text)">Pesapal's secure page</strong> with Visa, Mastercard, or mobile money.</div>
+      </div>
+
+      <!-- Delivery address (tucked below, collapsed by default) -->
+      <details id="coDeliveryDetails" style="margin-top:16px">
+        <summary style="font-size:0.82rem;font-weight:700;color:var(--text2);cursor:pointer;padding:6px 0;list-style:none;display:flex;align-items:center;gap:6px">
+          <span>📦</span> Delivery address <span style="font-size:0.72rem;color:var(--green);margin-left:4px">(tap to set)</span>
+        </summary>
+        <div style="margin-top:10px">
+          <div style="display:flex;gap:8px;margin-bottom:8px">
+            <button id="btnUseGPS" onclick="useMyLocation()" style="flex:1;padding:9px 8px;background:var(--bg3);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-size:0.8rem;font-weight:600;cursor:pointer">📍 My Location</button>
+            <button onclick="pickupPointMode()" style="flex:1;padding:9px 8px;background:var(--bg3);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-size:0.8rem;font-weight:600;cursor:pointer">🏪 Pickup Point</button>
+          </div>
+          <div id="gpsStatus" style="display:none;font-size:0.75rem;color:var(--green);margin-bottom:6px;padding:6px 10px;background:var(--bg3);border-radius:8px;border:1px solid var(--green)"></div>
+          <div id="pickupSuggestions" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;overflow:hidden">
+            <div style="padding:8px 12px;font-size:0.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;border-bottom:1px solid var(--border)">Common Pickup Points</div>
+            <div id="pickupList"></div>
+          </div>
+          <input type="text" id="checkoutAddr" placeholder="e.g. Nakasero Market, Kampala"
+            style="width:100%;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:0.9rem;box-sizing:border-box">
+          <p style="font-size:0.76rem;color:var(--text2);margin:6px 0 0">1–2 business days door delivery · or choose a pickup point</p>
+        </div>
+      </details>
+
+      <!-- Hidden panels kept for placeOrder() compatibility -->
+      <div id="cardInfoPanel" style="display:none">
         <div class="card-form" id="cardDirectFields" style="display:none">
           <label for="cardName">Cardholder name</label>
           <input id="cardName" type="text" autocomplete="cc-name" maxlength="80" placeholder="Name on card">
@@ -5123,68 +5232,26 @@ AgriBridge service</div>
             <span class="card-brand" id="cardBrand" aria-live="polite"></span>
           </div>
           <div class="card-row">
-            <div>
-              <label for="cardExpiry">Expiry</label>
-              <input id="cardExpiry" type="tel" inputmode="numeric" autocomplete="cc-exp" maxlength="5" placeholder="MM/YY">
-            </div>
-            <div>
-              <label for="cardCvv">CVC</label>
-              <input id="cardCvv" type="tel" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="123">
-            </div>
+            <div><label for="cardExpiry">Expiry</label><input id="cardExpiry" type="tel" inputmode="numeric" autocomplete="cc-exp" maxlength="5" placeholder="MM/YY"></div>
+            <div><label for="cardCvv">CVC</label><input id="cardCvv" type="tel" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="123"></div>
           </div>
           <div class="card-err" id="cardErr" role="alert"></div>
           <div class="card-secure">🔒 Encrypted and sent to Flutterwave for approval. AgriBridge never stores your card details.</div>
         </div>
-        <div id="cardHostedNotice" style="background:var(--bg3);border:1.5px solid var(--green);border-radius:12px;padding:14px;font-size:0.82rem;line-height:1.5">
-          <div style="font-weight:700;color:var(--green);margin-bottom:6px">💳 Pay by card</div>
-          You'll enter your card number, expiry (MM/YY), CVC and name on a <strong>secure Flutterwave page</strong> after you confirm. AgriBridge never sees or stores your card details.
-        </div>
+        <div id="cardHostedNotice" style="display:none"></div>
       </div>
-      <!-- MoMo / Airtel number -->
-      <div id="momoPhonePanel" style="background:var(--bg3);border:1.5px solid var(--green);border-radius:12px;padding:14px;margin-top:10px">
-        <div style="font-size:0.78rem;font-weight:700;color:var(--green);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em">Mobile money number</div>
-        <input id="payPhone" type="tel" inputmode="tel" placeholder="e.g. 0771 234 567" style="width:100%;padding:9px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:0.9rem;box-sizing:border-box">
-        <div style="font-size:0.72rem;color:var(--text2);margin-top:6px">You'll get a prompt on this phone to approve the payment with your PIN.</div>
-      </div>
-      <!-- Pesapal secure page (Visa/Mastercard and mobile money) -->
-      <div id="pesapalInfoPanel" style="display:none;background:var(--bg3);border:1.5px solid var(--green);border-radius:12px;padding:14px;margin-top:10px">
-        <div style="font-weight:700;color:var(--green);margin-bottom:6px">🔐 Pay with Pesapal</div>
-        <div style="font-size:0.82rem;line-height:1.5">You'll pay on <strong>Pesapal's secure page</strong> with a Visa or Mastercard, or with mobile money. AgriBridge never sees or stores your card details.</div>
-        <div style="font-size:0.74rem;color:var(--text2);margin-top:8px">You may also choose to set up a recurring payment for future orders on Pesapal's page. Recurring payments are optional and can be cancelled at any time from the Pesapal dashboard.</div>
-      </div>
-      <!-- Bank transfer: real account details only when the owner configured them -->
-      <div id="bankInfoPanel" style="display:none;background:var(--bg3);border:1.5px solid var(--green);border-radius:12px;padding:14px;margin-top:10px">
-        <div style="font-weight:700;color:var(--green);margin-bottom:6px">🏦 Bank Transfer</div>
-        <div id="bankAccountsList" style="font-size:0.82rem;line-height:1.5"></div>
-        <div id="bankContactNote" style="display:none;font-size:0.82rem;line-height:1.5">Your order is placed as <strong>unpaid</strong>. To receive our bank account details, contact support on <strong>+256 755 966 690</strong> or <strong>agribrige@gmail.com</strong> and quote your order reference. We mark the order paid once the transfer is confirmed.</div>
-        <div style="font-size:0.74rem;color:var(--text2);margin-top:8px">Always use your order reference as the payment reference. Never pay a number that was not shown here or sent by official AgriBridge support.</div>
-      </div>
+      <div id="momoPhonePanel" style="display:none"></div>
+      <div id="pesapalInfoPanel" style="display:none"></div>
+      <div id="bankInfoPanel" style="display:none"></div>
 
-      <!-- Address & delivery -->
-      <div class="checkout-section-label" style="margin-top:14px">Delivery / Pickup</div>
-
-      <!-- Location buttons like SafeBoda/Uber -->
-      <div style="display:flex;gap:8px;margin-bottom:8px">
-        <button id="btnUseGPS" onclick="useMyLocation()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 10px;background:var(--bg3);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-size:0.82rem;font-weight:600;cursor:pointer;transition:border-color .2s">
-          📍 Use My Location
-        </button>
-        <button onclick="pickupPointMode()" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 10px;background:var(--bg3);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-size:0.82rem;font-weight:600;cursor:pointer;transition:border-color .2s">
-          🏪 Pickup Point
-        </button>
-      </div>
-      <div id="gpsStatus" style="display:none;font-size:0.75rem;color:var(--green);margin-bottom:6px;padding:6px 10px;background:var(--bg3);border-radius:8px;border:1px solid var(--green)"></div>
-      <div id="pickupSuggestions" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:10px;margin-bottom:6px;overflow:hidden">
-        <div style="padding:8px 12px;font-size:0.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;border-bottom:1px solid var(--border)">Common Pickup Points</div>
-        <div id="pickupList"></div>
-      </div>
-      <input type="text" id="checkoutAddr" placeholder="e.g. Nakasero Market, Kampala" style="width:100%;padding:10px 14px;background:var(--bg3);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:0.9rem;margin-bottom:6px">
-      <p style="font-size:0.78rem;color:var(--text2);margin-bottom:18px">Door delivery <strong style="color:var(--text)">1–2 business days</strong> · or select a pickup point near you</p>
-      <hr class="checkout-divider">
-      <div style="display:flex;gap:10px">
-        <button class="btn-sm ghost" style="flex:1;padding:12px;border-radius:10px" onclick="closeCheckout()">← Back</button>
-        <button class="btn-primary" style="flex:2;padding:12px;border-radius:10px" onclick="placeOrder()">Confirm Order ✓</button>
-      </div>
+      <!-- Big PAY NOW button -->
+      <button id="coPayNowBtn" onclick="placeOrder()" style="width:100%;margin-top:20px;padding:16px;background:var(--green);color:#000;border:none;border-radius:16px;font-size:1.05rem;font-weight:800;cursor:pointer;letter-spacing:.02em;transition:opacity .15s;display:flex;align-items:center;justify-content:center;gap:8px">
+        <span>🔒</span><span id="coPayNowLabel">PAY NOW</span>
+      </button>
+      <p style="text-align:center;font-size:0.72rem;color:var(--text2);margin:10px 0 0">Secured by AgriBridge · your order is confirmed instantly</p>
     </div>
+
+    <!-- ═══ SUCCESS (was checkoutStep2) ═══ -->
     <div id="checkoutStep2" style="display:none">
       <div class="order-success">
         <div class="ok-icon">🎉</div>
@@ -7451,22 +7518,92 @@ function openCheckout() {
   closeBasket();
   const { subtotal, total } = getBasketTotals();
   const fmt = n => 'UGX ' + Number(n).toLocaleString();
-  let lines = basketItems.map(i=>`<div class="checkout-line"><span>${i.emoji} ${escHtml(i.name)} ×${i.qty}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('');
-  lines += `<div class="checkout-line"><span>Subtotal</span><span>${fmt(subtotal)}</span></div>`;
-  lines += `<div class="checkout-line"><span>Delivery</span><span style="font-size:.78rem;color:var(--text2)">Arranged after confirmation</span></div>`;
-  lines += `<div class="checkout-line total"><span>TOTAL</span><span>${fmt(total)}</span></div>`;
-  const s = document.getElementById('checkoutSummaryText');
-  if (s) s.innerHTML = lines;
+  // Show total pill on Panel A and Panel B
+  const pill  = document.getElementById('coTotalAmt');
+  const pill2 = document.getElementById('coTotalAmt2');
+  if (pill)  pill.textContent  = fmt(total);
+  if (pill2) pill2.textContent = fmt(total);
+  // Pre-fill address placeholder
   const a = document.getElementById('checkoutAddr');
   if (a && currentUser?.district) a.placeholder = `e.g. ${currentUser.district}, Uganda`;
-  const step1 = document.getElementById('checkoutStep1');
-  const step2 = document.getElementById('checkoutStep2');
-  if (step1) step1.style.display = 'block';
-  if (step2) step2.style.display = 'none';
+  // Show Panel A, hide Panel B + success
+  const pA = document.getElementById('checkoutPanelA');
+  const pB = document.getElementById('checkoutPanelB');
+  const s2 = document.getElementById('checkoutStep2');
+  const s3 = document.getElementById('checkoutStep3');
+  const s4 = document.getElementById('checkoutStep4');
+  if (pA) pA.style.display = 'block';
+  if (pB) pB.style.display = 'none';
+  if (s2) s2.style.display = 'none';
+  if (s3) s3.style.display = 'none';
+  if (s4) s4.style.display = 'none';
   const m = document.getElementById('checkoutModal');
   if (m) m.classList.add('open');
   document.body.style.overflow = 'hidden';
   syncPayMethods();
+}
+
+// User taps a method button on Panel A → slide to Panel B
+function coPickMethod(method) {
+  selectedPayMethod = method;
+  const meta = {
+    momo:    { icon: '📱', name: 'MTN Mobile Money',  sub: 'Push to *165# · approve with PIN' },
+    airtel:  { icon: '📲', name: 'Airtel Money',       sub: 'Push to *185# · approve with PIN' },
+    card:    { icon: '💳', name: 'Card Payment',        sub: 'Visa · Mastercard · secure Flutterwave page' },
+    cash:    { icon: '💵', name: 'Cash on Delivery',    sub: 'Pay the farmer on arrival' },
+    bank:    { icon: '🏦', name: 'Bank Transfer',       sub: 'Pay directly at your bank' },
+    pesapal: { icon: '🔐', name: 'Pesapal',             sub: 'Card or mobile money via Pesapal' },
+  };
+  const m = meta[method] || { icon: '💳', name: method, sub: '' };
+  const iconEl = document.getElementById('coMethodIcon');
+  const nameEl = document.getElementById('coMethodName');
+  const subEl  = document.getElementById('coMethodSub');
+  if (iconEl) iconEl.textContent = m.icon;
+  if (nameEl) nameEl.textContent = m.name;
+  if (subEl)  subEl.textContent  = m.sub;
+  // Show/hide the right sub-section
+  const sections = { coPhoneSection:'none', coCardSection:'none', coCashSection:'none', coBankSection:'none', coPesapalSection:'none' };
+  if (method === 'momo' || method === 'airtel') sections.coPhoneSection = 'block';
+  else if (method === 'card')    sections.coCardSection    = 'block';
+  else if (method === 'cash')    sections.coCashSection    = 'block';
+  else if (method === 'bank')    sections.coBankSection    = 'block';
+  else if (method === 'pesapal') sections.coPesapalSection = 'block';
+  Object.entries(sections).forEach(([id, disp]) => {
+    const el = document.getElementById(id); if (el) el.style.display = disp;
+  });
+  // Pre-fill phone number from profile
+  const pp = document.getElementById('payPhone');
+  if (pp && !pp.value && currentUser && currentUser.phone) pp.value = currentUser.phone;
+  // PAY NOW label
+  const lbl = document.getElementById('coPayNowLabel');
+  if (lbl) {
+    if (method === 'card')    lbl.textContent = 'CONTINUE TO CARD PAGE';
+    else if (method === 'cash')   lbl.textContent = 'PLACE ORDER';
+    else if (method === 'bank')   lbl.textContent = 'PLACE ORDER';
+    else if (method === 'pesapal') lbl.textContent = 'CONTINUE TO PESAPAL';
+    else lbl.textContent = 'PAY NOW';
+  }
+  // Update Panel B total
+  const pill2 = document.getElementById('coTotalAmt2');
+  const pill  = document.getElementById('coTotalAmt');
+  if (pill2 && pill) pill2.textContent = pill.textContent;
+  // Also keep bank rendering updated
+  renderBankOptions(window._payBankAccounts || []);
+  // Switch panels
+  const pA = document.getElementById('checkoutPanelA');
+  const pB = document.getElementById('checkoutPanelB');
+  if (pA) pA.style.display = 'none';
+  if (pB) pB.style.display = 'block';
+  // Also keep legacy selectPayMethod panels in sync (for placeOrder compatibility)
+  selectPayMethod(method);
+}
+
+// Back arrow on Panel B → return to Panel A
+function coBackToA() {
+  const pA = document.getElementById('checkoutPanelA');
+  const pB = document.getElementById('checkoutPanelB');
+  if (pA) pA.style.display = 'block';
+  if (pB) pB.style.display = 'none';
 }
 
 // Back from Flutterwave's hosted page (?pay=done&status=...&tx_ref=...)
@@ -7669,37 +7806,23 @@ document.addEventListener('input', function(e){
 
 function selectPayMethod(method) {
   selectedPayMethod = method;
-  ['momo','airtel','card','pesapal','cash','bank'].forEach(m => {
-    const el = document.getElementById('pm-' + m);
-    if (el) el.classList.toggle('selected', m === method);
-  });
-  const card = document.getElementById('cardInfoPanel');
-  const phone = document.getElementById('momoPhonePanel');
-  const pesapal = document.getElementById('pesapalInfoPanel');
-  const bank = document.getElementById('bankInfoPanel');
+  // Keep legacy hidden panels in sync so placeOrder() still works
   const direct = !!(window._payProviders && window._payProviders.card);
-  if (card) card.style.display = method === 'card' ? 'block' : 'none';
   const fields = document.getElementById('cardDirectFields');
   const hosted = document.getElementById('cardHostedNotice');
   if (fields) fields.style.display = (method === 'card' && direct) ? 'block' : 'none';
-  if (hosted) hosted.style.display = (method === 'card' && !direct) ? 'block' : 'none';
-  if (phone) phone.style.display = (method === 'momo' || method === 'airtel') ? 'block' : 'none';
-  if (pesapal) pesapal.style.display = method === 'pesapal' ? 'block' : 'none';
-  if (bank) bank.style.display = method === 'bank' ? 'block' : 'none';
+  if (hosted) hosted.style.display = ''; // kept empty; placeOrder reads selectedPayMethod directly
   const pp = document.getElementById('payPhone');
   if (pp && !pp.value && currentUser && currentUser.phone) pp.value = currentUser.phone;
 }
-// Card is always visible (uses our own modal). Pesapal appears when its gateway is live.
+// Card always visible. Pesapal appears only when its gateway is live.
 async function syncPayMethods() {
   const prov = await getEnabledProviders();
-  const c = document.getElementById('pm-card');
-  const p = document.getElementById('pm-pesapal');
   const hasPesapal = !!prov.pesapal;
-  if (c) c.style.display = ''; // card always visible — uses our own modal
+  const p = document.getElementById('pm-pesapal');
   if (p) p.style.display = hasPesapal ? '' : 'none';
   renderBankOptions(window._payBankAccounts || []);
-  if (!hasPesapal && selectedPayMethod === 'pesapal') selectPayMethod('momo');
-  else selectPayMethod(selectedPayMethod);
+  if (!hasPesapal && selectedPayMethod === 'pesapal') selectedPayMethod = 'momo';
 }
 
 // Bank transfer is always offered, but a real receiving account is shown only
@@ -7907,13 +8030,12 @@ async function submitCardOtp(){
 
 async function placeOrder() {
   if (!currentUser?.supaId) { showToast('Please log in to place your order 🔐'); closeCheckout && closeCheckout(); setTimeout(()=>openModal('loginModal'),500); return; }
-  const addr = document.getElementById('checkoutAddr')?.value.trim();
-  if (!addr) { showToast('Please enter your delivery address'); return; }
+  const addr = document.getElementById('checkoutAddr')?.value.trim() || 'To be confirmed';
   // Card payment — open the card modal instead of proceeding directly
   if (selectedPayMethod === 'card') { openCardPayModal(); return; }
   // After card modal confirmed, method is __card_confirmed__; treat as card for records
   var effectivePayMethod = selectedPayMethod === '__card_confirmed__' ? 'card' : selectedPayMethod;
-  const btn = document.querySelector('#checkoutStep1 .btn-primary');
+  const btn = document.getElementById('coPayNowBtn');
   const { total } = getBasketTotals();
   const payPhone = (document.getElementById('payPhone')?.value || '').trim();
   if ((selectedPayMethod === 'momo' || selectedPayMethod === 'airtel') && payPhone.replace(/\D/g,'').length < 9) {
@@ -7935,7 +8057,7 @@ async function placeOrder() {
   const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   // Route all orders through the Flask backend (fires Discord, records correctly)
   const tok = await refreshAuthToken();
-  if (!tok) { showToast('Session expired — please log in again'); if(btn){btn.textContent='Place Order 🛒';btn.disabled=false;} closeCheckout && closeCheckout(); setTimeout(()=>openModal('loginModal'),500); return; }
+  if (!tok) { showToast('Session expired — please log in again'); if(btn){btn.innerHTML='<span>🔒</span><span id="coPayNowLabel">PAY NOW</span>';btn.disabled=false;} closeCheckout && closeCheckout(); setTimeout(()=>openModal('loginModal'),500); return; }
   const orderItems = basketItems.map(function(item) {
     var farmerId = null, listingId = null;
     if (item.category === 'animal') {
@@ -7970,7 +8092,7 @@ async function placeOrder() {
     if(j.order_id) window._checkoutOrderId = j.order_id;
   } catch(e) {
     showToast((e.message)||'Order failed — please try again');
-    if(btn){btn.textContent='Place Order 🛒';btn.disabled=false;}
+    if(btn){btn.innerHTML='<span>🔒</span><span id="coPayNowLabel">PAY NOW</span>';btn.disabled=false;}
     return;
   }
   await Promise.resolve(); // placeholder so block structure is unchanged
@@ -8017,7 +8139,7 @@ async function placeOrder() {
     }
     // null = no gateway live, fall through to manual payment instructions below
   }
-  if (btn) { btn.textContent = 'Confirm Order ✓'; btn.disabled = false; }
+  if (btn) { btn.innerHTML = '<span>🔒</span><span id="coPayNowLabel">PAY NOW</span>'; btn.disabled = false; }
   // Always pre-populate the success screen refs so they're ready when we transition
   const refEl   = document.getElementById('orderRefDisplay');
   const trackEl = document.getElementById('trackCodeDisplay');
@@ -8134,7 +8256,18 @@ async function placeOrder() {
 var _payPollState = null; // { ref, total, method, timer, interval, startTs }
 
 function _showCheckoutStep(n) {
-  [1,2,3,4].forEach(function(i){
+  // Panels A & B are always hidden when showing a numbered step
+  var pA = document.getElementById('checkoutPanelA');
+  var pB = document.getElementById('checkoutPanelB');
+  if (pA) pA.style.display = 'none';
+  if (pB) pB.style.display = 'none';
+  // Step 1 no longer exists as an element — going "back to step 1" means back to Panel A
+  if (n === 1) {
+    if (pA) pA.style.display = 'block';
+    [2,3,4].forEach(function(i){ var el=document.getElementById('checkoutStep'+i); if(el) el.style.display='none'; });
+    return;
+  }
+  [2,3,4].forEach(function(i){
     var el = document.getElementById('checkoutStep'+i);
     if (el) el.style.display = (i===n) ? 'block' : 'none';
   });
