@@ -7571,9 +7571,17 @@ function coPickMethod(method) {
   Object.entries(sections).forEach(([id, disp]) => {
     const el = document.getElementById(id); if (el) el.style.display = disp;
   });
-  // Pre-fill phone number from profile
+  // Pre-fill phone number from profile — only if it looks like a personal mobile number
+  // (skip numbers that match the AgriBridge business line to avoid confusing buyers)
   const pp = document.getElementById('payPhone');
-  if (pp && !pp.value && currentUser && currentUser.phone) pp.value = currentUser.phone;
+  if (pp && !pp.value && currentUser && currentUser.phone) {
+    const digits = currentUser.phone.replace(/\D/g,'');
+    // Only pre-fill if it's a Uganda mobile number (9–12 digits) and NOT the business line
+    const isBizLine = digits.includes('755966690') || digits.includes('256755966690');
+    if (!isBizLine && digits.length >= 9) pp.value = currentUser.phone;
+  }
+  // Always focus the field so buyer can type/correct
+  setTimeout(() => pp && pp.focus(), 150);
   // PAY NOW label
   const lbl = document.getElementById('coPayNowLabel');
   if (lbl) {
@@ -7813,7 +7821,11 @@ function selectPayMethod(method) {
   if (fields) fields.style.display = (method === 'card' && direct) ? 'block' : 'none';
   if (hosted) hosted.style.display = ''; // kept empty; placeOrder reads selectedPayMethod directly
   const pp = document.getElementById('payPhone');
-  if (pp && !pp.value && currentUser && currentUser.phone) pp.value = currentUser.phone;
+  if (pp && !pp.value && currentUser && currentUser.phone) {
+    const digits = currentUser.phone.replace(/\D/g,'');
+    const isBizLine = digits.includes('755966690');
+    if (!isBizLine && digits.length >= 9) pp.value = currentUser.phone;
+  }
 }
 // Card always visible. Pesapal appears only when its gateway is live.
 async function syncPayMethods() {
