@@ -5854,28 +5854,52 @@ async function loadHomeStats() {
     return a;
   }
 
-  // Split into tiers: verified+organic → verified only → rest
+  // Tag each produce listing with its type
+  inStock.forEach(l => { l._type = 'produce'; });
+
+  // Pull in animals (tag them)
+  const animalPool = (window.allAnimals || [])
+    .filter(a => Number(a.qty) > 0)
+    .map(a => ({ ...a, _type: 'animal' }));
+
+  // Pull in supply items (tag them, limit to in-stock)
+  const supplyPool = (window._supplyItems || [])
+    .filter(s => s.price > 0)
+    .map(s => ({ ...s, _type: 'supply' }));
+
+  // Split produce into quality tiers; shuffle each so top quality still surfaces
+  // but specific items rotate on every visit
   const tier1 = inStock.filter(l => l.is_verified && l.is_organic);
   const tier2 = inStock.filter(l => l.is_verified && !l.is_organic);
   const tier3 = inStock.filter(l => !l.is_verified);
+  const shuffledProduce = [...shuffle(tier1), ...shuffle(tier2), ...shuffle(tier3)];
 
-  // Shuffle each tier independently so quality stays weighted but order varies
-  const featured = [...shuffle(tier1), ...shuffle(tier2), ...shuffle(tier3)];
+  // Build the mixed featured pool: ~60% produce, ~25% animals, ~15% supply
+  // Pick proportionally then interleave so the grid feels varied
+  const featProduce = shuffledProduce.slice(0, 4);
+  const featAnimals = shuffle(animalPool).slice(0, 1);
+  const featSupply  = shuffle(supplyPool).slice(0, 1);
+  const featured    = shuffle([...featProduce, ...featAnimals, ...featSupply]);
+
+  // "More Fresh Picks" — different selection, also mixed
+  const featIds = new Set(featured.map(x => String(x.id)));
+  const moreProduce = shuffledProduce.filter(l => !featIds.has(String(l.id))).slice(0, 3);
+  const moreAnimals = shuffle(animalPool.filter(a => !featIds.has(String(a.id)))).slice(0, 2);
+  const moreSupply  = shuffle(supplyPool.filter(s => !featIds.has(String(s.id)))).slice(0, 1);
+  const more        = shuffle([...moreProduce, ...moreAnimals, ...moreSupply]);
+
+  // "Fresh Arrivals" stays produce-only sorted by newest listing date
   const recent = [...inStock].sort((a, b) => dated(b) - dated(a));
 
-  // "More Fresh Picks" = a shuffled slice from the pool NOT in the top 6
-  const featuredTop6Ids = new Set(featured.slice(0, 6).map(l => l.id));
-  const morePool = inStock.filter(l => !featuredTop6Ids.has(l.id));
-  const more = shuffle(morePool).slice(0, 6);
-
   window._homeRows = rows;
-  window._homeFeatured = featured;
-  window._homeInStock = inStock;
+  window._homeFeatured = shuffledProduce; // used by category filter (produce only)
+  window._homeInStock  = inStock;
+  window._homeMixedPool = { produce: shuffledProduce, animals: animalPool, supply: supplyPool };
 
-  if (grid) grid.innerHTML = featured.slice(0, 6).map(prodCardHtml).join('');
+  if (grid) grid.innerHTML = featured.map(mixedCardHtml).join('');
   if (recentGrid) recentGrid.innerHTML = recent.slice(0, 4).map(prodCardHtml).join('');
   if (moreGrid && moreHead) {
-    moreGrid.innerHTML = more.map(prodCardHtml).join('');
+    moreGrid.innerHTML = more.map(mixedCardHtml).join('');
     moreHead.style.display = more.length ? '' : 'none';
   }
   if (window._homeCat && window._homeCat !== 'all') {
@@ -5889,8 +5913,9 @@ async function loadHomeStats() {
 
 /** Re-shuffle featured + more-picks grids without a full reload */
 function reshuffleHome() {
+  const pool = window._homeMixedPool;
   const inStock = window._homeInStock;
-  if (!inStock || !inStock.length) { loadHomeStats(); return; }
+  if (!pool && (!inStock || !inStock.length)) { loadHomeStats(); return; }
 
   // Animate the shuffle button
   const btn = document.getElementById('homeShuffleBtn');
@@ -5905,12 +5930,21 @@ function reshuffleHome() {
     return a;
   }
 
-  const tier1 = inStock.filter(l => l.is_verified && l.is_organic);
-  const tier2 = inStock.filter(l => l.is_verified && !l.is_organic);
-  const tier3 = inStock.filter(l => !l.is_verified);
-  const newFeatured = [...shuffle(tier1), ...shuffle(tier2), ...shuffle(tier3)].slice(0, 6);
-  const topIds = new Set(newFeatured.map(l => l.id));
-  const more = shuffle(inStock.filter(l => !topIds.has(l.id))).slice(0, 6);
+  const produce = pool ? pool.produce : (inStock || []);
+  const animals = pool ? pool.animals : [];
+  const supply  = pool ? pool.supply  : [];
+
+  // New mixed featured: 4 produce + 1 animal + 1 supply, shuffled together
+  const featProduce = shuffle(produce).slice(0, 4);
+  const featAnimals = shuffle(animals).slice(0, 1);
+  const featSupply  = shuffle(supply).slice(0, 1);
+  const newFeatured = shuffle([...featProduce, ...featAnimals, ...featSupply]);
+
+  const topIds = new Set(newFeatured.map(x => String(x.id)));
+  const moreProduce = shuffle(produce.filter(l => !topIds.has(String(l.id)))).slice(0, 3);
+  const moreAnimals = shuffle(animals.filter(a => !topIds.has(String(a.id)))).slice(0, 2);
+  const moreSupply  = shuffle(supply.filter(s => !topIds.has(String(s.id)))).slice(0, 1);
+  const more = shuffle([...moreProduce, ...moreAnimals, ...moreSupply]);
 
   const grid = document.getElementById('homeProdGrid');
   const moreGrid = document.getElementById('homePopularGrid');
@@ -5918,9 +5952,9 @@ function reshuffleHome() {
   // Fade out → update → fade in
   [grid, moreGrid].forEach(g => { if (g) { g.style.opacity = '0'; g.style.transition = 'opacity 0.2s'; } });
   setTimeout(() => {
-    if (grid) grid.innerHTML = newFeatured.map(prodCardHtml).join('');
-    if (moreGrid) moreGrid.innerHTML = more.map(prodCardHtml).join('');
-    hydrateCart(inStock);
+    if (grid) grid.innerHTML = newFeatured.map(mixedCardHtml).join('');
+    if (moreGrid) moreGrid.innerHTML = more.map(mixedCardHtml).join('');
+    if (inStock) hydrateCart(inStock);
     [grid, moreGrid].forEach(g => { if (g) { g.style.opacity = '1'; } });
   }, 220);
 }
@@ -6130,6 +6164,87 @@ function prodCardHtml(l) {
     + '<div class="prod-card-footer">'
     + '<button class="prod-card-cart" onclick="event.stopPropagation();quickAddToCart(\'' + idJs + '\')"' + (out ? ' disabled aria-disabled="true"' : '') + '>' + (out ? 'Out of stock' : '+ Add') + '</button>'
     + '</div></div>';
+}
+
+/**
+ * Renders any item — produce listing, animal, or supply product —
+ * as a standard prod-card for the home feed.
+ * Each item must have a _type: 'produce' | 'animal' | 'supply'
+ */
+function mixedCardHtml(item) {
+  if (item._type === 'animal') {
+    const a = item;
+    const em = a.emoji || getAnimalEmoji(a.name || '');
+    const safeId = escHtml(String(a.id));
+    const safeName = escHtml(a.name || 'Animal');
+    const price = Number(a.price) || 0;
+    const qty = Number(a.qty) || 0;
+    const out = qty < 1;
+    const unit = escHtml(a.unit || 'head');
+    const district = a.district ? escHtml(a.district) : '';
+    const imgHtml = a.image_url
+      ? `<img src="${escHtml(a.image_url)}" alt="${safeName}" loading="lazy" style="width:100%;height:100%;object-fit:cover">`
+      : `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2.8rem;background:var(--bg3)">${em}</div>`;
+    const certBadge = a.certified ? '<span class="prod-card-badge" style="background:rgba(67,160,71,.18);color:#43a047;border:1px solid #43a047">✅ MAAIF</span>' : '';
+    const typeBadge = '<span class="prod-card-badge" style="background:rgba(255,143,0,.15);color:var(--amber);border:1px solid var(--amber)">🐄 Animal</span>';
+    return `<div class="prod-card" role="link" tabindex="0" aria-label="View ${safeName}"
+      onclick="showPage('animals')"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('animals');}">
+      <div class="prod-card-img" style="position:relative">${imgHtml}
+        <div style="position:absolute;top:6px;left:6px;display:flex;flex-wrap:wrap;gap:3px">${typeBadge}${certBadge}</div>
+      </div>
+      <div class="prod-card-body">
+        <div class="prod-card-name">${safeName}</div>
+        <div class="prod-card-farmer">🌾 Ugandan Farmer</div>
+        <div class="prod-card-meta">${district ? `<span>📍 ${district}</span>` : ''}</div>
+        <div class="prod-card-price-row"><span class="prod-card-price">${fmtUgx(price)}<small>/${unit}</small></span></div>
+        <div class="prod-card-stock-row">${out ? '<span class="prod-card-stock out">None available</span>' : `<span class="prod-card-stock ok">${qty} available</span>`}</div>
+      </div>
+      <div class="prod-card-footer">
+        <button class="prod-card-cart" onclick="event.stopPropagation();addToBasket('${safeId}','${safeName}',${price},'${unit}','${em}','animal')"${out?' disabled aria-disabled="true"':''}>
+          ${out ? 'Out of stock' : '+ Add'}
+        </button>
+      </div>
+    </div>`;
+  }
+
+  if (item._type === 'supply') {
+    const s = item;
+    const catLabel = { seeds:'🌱 Seeds', fertilizer:'🧪 Fertilizer', pesticide:'🐛 Pesticide', tool:'🔧 Tool', animal_supply:'🐾 Animal Care' };
+    const em = (catLabel[s.cat] || '📦').split(' ')[0];
+    const safeId = escHtml(String(s.id || 'supply-' + encodeURIComponent(s.name)));
+    const safeName = escHtml(s.name || 'Supply Item');
+    const price = Number(s.price) || 0;
+    const src = supplyImg ? supplyImg(s.img) : (s.img || '');
+    const imgHtml = src
+      ? `<img src="${escHtml(src)}" alt="${safeName}" loading="lazy" style="width:100%;height:100%;object-fit:cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`
+      : '';
+    const placeholderHtml = `<div style="width:100%;height:100%;display:${src ? 'none' : 'flex'};align-items:center;justify-content:center;font-size:2.8rem;background:var(--bg3)">${em}</div>`;
+    const typeBadge = `<span class="prod-card-badge" style="background:rgba(2,136,209,.15);color:#0288d1;border:1px solid #0288d1">${catLabel[s.cat] || '📦 Supply'}</span>`;
+    const badgeBadge = s.badge ? `<span class="prod-card-badge" style="background:rgba(67,160,71,.18);color:#43a047;border:1px solid #43a047">${escHtml(s.badge)}</span>` : '';
+    return `<div class="prod-card" role="link" tabindex="0" aria-label="View ${safeName}"
+      onclick="showPage('supply')"
+      onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('supply');}">
+      <div class="prod-card-img" style="position:relative">${imgHtml}${placeholderHtml}
+        <div style="position:absolute;top:6px;left:6px;display:flex;flex-wrap:wrap;gap:3px">${typeBadge}${badgeBadge}</div>
+      </div>
+      <div class="prod-card-body">
+        <div class="prod-card-name">${safeName}</div>
+        <div class="prod-card-farmer">${s.brand ? `🏷️ ${escHtml(s.brand)}` : (s.supplier ? `🏪 ${escHtml(s.supplier)}` : '🏪 AgriBridge Supply')}</div>
+        <div class="prod-card-meta"><span style="font-size:0.76rem;color:var(--text2)">${escHtml(s.desc || '').substring(0, 55)}${(s.desc||'').length > 55 ? '…' : ''}</span></div>
+        <div class="prod-card-price-row"><span class="prod-card-price">${fmtUgx(price)}<small>/per ${escHtml(s.unit || 'unit')}</small></span></div>
+        <div class="prod-card-stock-row"><span class="prod-card-stock ok">In stock</span></div>
+      </div>
+      <div class="prod-card-footer">
+        <button class="prod-card-cart" onclick="event.stopPropagation();addToBasket('${safeId}','${safeName}',${price},'${escHtml(s.unit||'unit')}','${em}','supply','${escHtml(s.sid||'')}')">
+          🛒 Order
+        </button>
+      </div>
+    </div>`;
+  }
+
+  // Default: produce listing
+  return prodCardHtml(item);
 }
 
 /** Category filter for home buyer grid */
