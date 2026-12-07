@@ -4018,7 +4018,10 @@ function enterApp(target){
   <!-- ── Featured Products ── -->
   <div class="bh-sec" id="homeFeaturedHead">
     <span class="bh-sec-title" id="homeFeaturedTitle">Featured Products</span>
-    <span class="bh-sec-see" onclick="showPage('market')">See All ›</span>
+    <span style="display:flex;align-items:center;gap:8px">
+      <button id="homeShuffleBtn" onclick="reshuffleHome()" style="background:none;border:1px solid var(--green);color:var(--green);border-radius:20px;padding:3px 10px;font-size:0.76rem;font-weight:700;cursor:pointer;transition:transform 0.3s">↻ Shuffle</button>
+      <span class="bh-sec-see" onclick="showPage('market')">See All ›</span>
+    </span>
   </div>
   <div class="prod-grid" id="homeProdGrid">
     <!-- Skeleton loaders -->
@@ -5840,13 +5843,37 @@ async function loadHomeStats() {
   }
   const inStock = rows.filter(l => listingAvailable(l) > 0);
   const dated = function(l) { const t = Date.parse(l.created_at || ''); return isFinite(t) ? t : 0; };
-  const featured = [...inStock].sort((a, b) => (Number(b.is_verified) - Number(a.is_verified)) || (Number(b.is_organic) - Number(a.is_organic)) || (dated(b) - dated(a)));
+
+  // Shuffle helper — Fisher-Yates
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  // Split into tiers: verified+organic → verified only → rest
+  const tier1 = inStock.filter(l => l.is_verified && l.is_organic);
+  const tier2 = inStock.filter(l => l.is_verified && !l.is_organic);
+  const tier3 = inStock.filter(l => !l.is_verified);
+
+  // Shuffle each tier independently so quality stays weighted but order varies
+  const featured = [...shuffle(tier1), ...shuffle(tier2), ...shuffle(tier3)];
   const recent = [...inStock].sort((a, b) => dated(b) - dated(a));
-  const more = featured.slice(6, 12);
+
+  // "More Fresh Picks" = a shuffled slice from the pool NOT in the top 6
+  const featuredTop6Ids = new Set(featured.slice(0, 6).map(l => l.id));
+  const morePool = inStock.filter(l => !featuredTop6Ids.has(l.id));
+  const more = shuffle(morePool).slice(0, 6);
+
   window._homeRows = rows;
   window._homeFeatured = featured;
+  window._homeInStock = inStock;
+
   if (grid) grid.innerHTML = featured.slice(0, 6).map(prodCardHtml).join('');
-  if (recentGrid) recentGrid.innerHTML = recent.slice(0, 6).map(prodCardHtml).join('');
+  if (recentGrid) recentGrid.innerHTML = recent.slice(0, 4).map(prodCardHtml).join('');
   if (moreGrid && moreHead) {
     moreGrid.innerHTML = more.map(prodCardHtml).join('');
     moreHead.style.display = more.length ? '' : 'none';
@@ -5858,6 +5885,44 @@ async function loadHomeStats() {
   hydrateCart(rows);
   document.getElementById('homeFeatured').innerHTML = '';
   updateBuyerCartBadge();
+}
+
+/** Re-shuffle featured + more-picks grids without a full reload */
+function reshuffleHome() {
+  const inStock = window._homeInStock;
+  if (!inStock || !inStock.length) { loadHomeStats(); return; }
+
+  // Animate the shuffle button
+  const btn = document.getElementById('homeShuffleBtn');
+  if (btn) { btn.style.transform = 'rotate(360deg)'; setTimeout(() => btn.style.transform = '', 350); }
+
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  const tier1 = inStock.filter(l => l.is_verified && l.is_organic);
+  const tier2 = inStock.filter(l => l.is_verified && !l.is_organic);
+  const tier3 = inStock.filter(l => !l.is_verified);
+  const newFeatured = [...shuffle(tier1), ...shuffle(tier2), ...shuffle(tier3)].slice(0, 6);
+  const topIds = new Set(newFeatured.map(l => l.id));
+  const more = shuffle(inStock.filter(l => !topIds.has(l.id))).slice(0, 6);
+
+  const grid = document.getElementById('homeProdGrid');
+  const moreGrid = document.getElementById('homePopularGrid');
+
+  // Fade out → update → fade in
+  [grid, moreGrid].forEach(g => { if (g) { g.style.opacity = '0'; g.style.transition = 'opacity 0.2s'; } });
+  setTimeout(() => {
+    if (grid) grid.innerHTML = newFeatured.map(prodCardHtml).join('');
+    if (moreGrid) moreGrid.innerHTML = more.map(prodCardHtml).join('');
+    hydrateCart(inStock);
+    [grid, moreGrid].forEach(g => { if (g) { g.style.opacity = '1'; } });
+  }, 220);
 }
 
 /** Aggregate the farmer strip from real listings + farmer_ratings only. */
