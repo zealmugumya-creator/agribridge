@@ -7892,6 +7892,28 @@ def pay_status():
     if not rows:
         return jsonify({'ok': False, 'error': 'order not found'}), 404
     all_paid = all(r.get('payment_status') == 'paid' for r in rows)
+    momo_failed = False
+    if not all_paid:
+        # Don't depend on the webhook alone: ask MTN directly about the newest pending request.
+        txs = supa_get('payment_transactions', {
+            'order_ref': f'eq.{ref}', 'status': 'eq.pending',
+            'metadata->>network': 'eq.mtn', 'select': 'provider_ref,created_at',
+            'order': 'created_at.desc'}, limit=1) or []
+        if txs and txs[0].get('provider_ref'):
+            res, _verr = _mtn_momo_check_status(txs[0]['provider_ref'])
+            st = str((res or {}).get('status') or '').upper()
+            if st == 'SUCCESSFUL':
+                _mark_orders_paid(ref, provider='mtn_momo',
+                                  provider_ref=str(res.get('financialTransactionId') or txs[0]['provider_ref']),
+                                  amount=float(res.get('amount') or 0))
+                rows = supa_get('orders', {
+                    'payment_ref': f'eq.{ref}',
+                    'select': 'buyer_id,payment_status,payment_method,payment_ref,total_price,total_amount,status,tracking_code',
+                }, limit=50) or rows
+                rows = [r for r in rows if str(r.get('buyer_id')) == str(uid)] or rows
+                all_paid = all(r.get('payment_status') == 'paid' for r in rows)
+            elif st in ('FAILED', 'REJECTED', 'TIMEOUT'):
+                momo_failed = True
     any_paid = any(r.get('payment_status') == 'paid' for r in rows)
     order_status = rows[0].get('status', 'pending')
     total = sum(
@@ -7905,6 +7927,8 @@ def pay_status():
         pay_status_label = 'partially_paid'
     elif order_status == 'cancelled':
         pay_status_label = 'cancelled'
+    elif momo_failed:
+        pay_status_label = 'failed'
     else:
         pay_status_label = 'pending'
     resp = jsonify({
@@ -8065,6 +8089,13 @@ def _mtn_momo_initiate(order_ref, amount, phone):
         }), 200
     if not phone:
         return jsonify({'ok': False, 'error': 'phone number required for MTN MoMo payment'}), 400
+    if MTN_MOMO_ENV == 'sandbox':
+        # MTN's sandbox "approves" any number with pretend money. Only the named tester may use it,
+        # otherwise any buyer could get a real order marked paid for nothing.
+        tester = os.environ.get('MTN_TEST_EMAIL', '').strip().lower()
+        who = str((getattr(g, 'auth_user', None) or {}).get('email') or '').strip().lower()
+        if not tester or who != tester:
+            return jsonify({'ok': False, 'error': 'MTN MoMo is in test mode', 'fallback': 'manual'}), 200
     # Normalize to E.164 without + (MTN wants digits only: 256XXXXXXXXX)
     p = phone.strip().replace(' ', '').replace('-', '').replace('+', '')
     if p.startswith('0'):
@@ -8081,6 +8112,10 @@ def _mtn_momo_initiate(order_ref, amount, phone):
     base = 'https://sandbox.momodeveloper.mtn.com' if MTN_MOMO_ENV == 'sandbox' else 'https://proxy.momoapi.mtn.com'
     env_name = MTN_MOMO_ENV  # 'sandbox' or 'production'
     callback_url = 'https://agribridge-1-og7a.onrender.com/api/pay/webhook/mtn_momo'
+    if MTN_WEBHOOK_TOKEN:
+        callback_url += '?token=' + MTN_WEBHOOK_TOKEN
+    # MTN's sandbox only accepts EUR; production Uganda uses UGX.
+    mtn_currency = 'EUR' if MTN_MOMO_ENV == 'sandbox' else 'UGX'
     try:
         r = requests.post(
             f'{base}/collection/v1_0/requesttopay',
@@ -8094,7 +8129,7 @@ def _mtn_momo_initiate(order_ref, amount, phone):
             },
             json={
                 'amount': str(amount),
-                'currency': 'UGX',
+                'currency': mtn_currency,
                 'externalId': order_ref,
                 'payer': {'partyIdType': 'MSISDN', 'partyId': p},
                 'payerMessage': f'AgriBridge payment for order {order_ref}',
@@ -8107,7 +8142,7 @@ def _mtn_momo_initiate(order_ref, amount, phone):
             _upsert_payment_tx(
                 order_ref=order_ref, provider='mtn_momo', provider_ref=ref_id,
                 method='mobile_money', amount=float(amount), currency='UGX',
-                status='pending', metadata={'phone': phone, 'ref_id': ref_id},
+                status='pending', metadata={'phone': phone, 'ref_id': ref_id, 'network': 'mtn'},
             )
             return jsonify({
                 'ok': True, 'mode': 'momo_push',
@@ -9241,16 +9276,7 @@ def pay_webhook_mtn_momo():
         # Mark order(s) paid — only reached after successful re-verification
         _mark_orders_paid(order_ref, provider='mtn_momo', provider_ref=financial_txn or ref_id,
                           amount=float(amount or 0))
-        try:
-            _send_payment_receipt(order_ref, financial_txn or ref_id, float(amount or 0), 'MTN MoMo')
-        except Exception:
-            pass
-        _discord_notify(
-            event_type='payment.mtn_momo_confirmed',
-            title='✅ MTN MoMo payment confirmed',
-            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {float(amount or 0):,.0f}\n**Txn:** `{financial_txn}`',
-            severity='payment',
-        )
+        # Receipt, Discord alert and ledger posting happen once inside _mark_checkout_paid.
     elif status == 'FAILED':
         log.warning('mtn_momo.payment_failed', ref_id=ref_id, order_ref=order_ref)
 
@@ -9318,39 +9344,21 @@ def pay_webhook_airtel_momo():
                 return jsonify({'ok': True, 'note': 'status_mismatch_ignored'}), 200
 
         _mark_orders_paid(order_ref, provider='airtel_momo', provider_ref=airtel_id, amount=amount)
-        try:
-            _send_payment_receipt(order_ref, airtel_id, amount, 'Airtel Money')
-        except Exception:
-            pass
-        _discord_notify(
-            event_type='payment.airtel_momo_confirmed',
-            title='✅ Airtel Money payment confirmed',
-            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {amount:,.0f}\n**Txn:** `{airtel_id}`',
-            severity='payment',
-        )
+        # Receipt, Discord alert and ledger posting happen once inside _mark_checkout_paid.
     return jsonify({'ok': True}), 200
 
 
 def _mark_orders_paid(order_ref, provider, provider_ref, amount):
-    """Mark all orders under a payment_ref as paid."""
+    """Close a provider-verified mobile-money checkout.
+
+    Goes through the shared _mark_checkout_paid path: the amount is re-checked
+    against the saved order total, the ledger receipt is posted once, and the
+    order's payment_ref is left untouched so /api/pay/status keeps finding it.
+    MTN's sandbox bills in EUR, so sandbox amounts are treated as UGX for testing."""
     if not order_ref:
-        return
-    rows = supa_get('orders', {'payment_ref': f'eq.{order_ref}',
-                               'select': 'id,payment_status'}, limit=50) or []
-    for row in rows:
-        if str(row.get('payment_status') or '') == 'paid':
-            continue
-        supa_update('orders', {
-            'payment_status': 'paid',
-            'payment_ref': provider_ref or order_ref,
-        }, 'id', row['id'])
-    # Record in payment_transactions
-    _upsert_payment_tx(
-        order_ref=order_ref, provider=provider, provider_ref=provider_ref,
-        method='mobile_money', amount=amount, currency='UGX', status='paid',
-        metadata={'confirmed_ref': provider_ref},
-    )
-    log.info('payment.marked_paid', order_ref=order_ref, provider=provider, amount=amount)
+        return False
+    return _mark_checkout_paid(_base_ref(order_ref), received=amount, currency='UGX',
+                               provider=provider, provider_ref=provider_ref)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

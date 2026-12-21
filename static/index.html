@@ -7924,7 +7924,10 @@ async function startOnlinePayment(ref, amount, payMethod, phone){
     }
     if(payMethod==='momo'||payMethod==='airtel'){
       let j=null;
-      if(prov.flutterwave) j=await call({ provider: payMethod==='momo'?'flw_momo_mtn':'flw_momo_airtel' });
+      // Prefer the direct network APIs (real push-to-PIN in Uganda); Flutterwave Uganda MoMo is redirect-only.
+      if(payMethod==='momo' && prov.mtn_momo_direct) j=await call({ provider:'mtn_momo_direct' });
+      else if(payMethod==='airtel' && prov.airtel_momo_direct) j=await call({ provider:'airtel_momo_direct' });
+      else if(prov.flutterwave) j=await call({ provider: payMethod==='momo'?'flw_momo_mtn':'flw_momo_airtel' });
       else if(prov[payMethod]) j=await call({ provider:payMethod });
       else return null;
       if(j&&j.ok){
@@ -8335,9 +8338,9 @@ function _startPaymentPolling(ref, total, method, pushMsg) {
         _onPaymentConfirmed(ref, j);
         return;
       }
-      if (j.ok && j.status === 'cancelled') {
+      if (j.ok && (j.status === 'cancelled' || j.status === 'failed')) {
         clearInterval(pollInterval); clearInterval(timerInterval);
-        _showPayFailure(ref, total, method, 'Payment was cancelled.');
+        _showPayFailure(ref, total, method, j.status === 'failed' ? 'The payment was declined or timed out.' : 'Payment was cancelled.');
         return;
       }
     } catch(e) { /* network hiccup, keep polling */ }
