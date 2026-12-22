@@ -10,7 +10,10 @@ type Ctx = {
   signIn: (email: string, password: string) => Promise<void>;
   signInGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
+  signUp: (d: SignUpData) => Promise<{ needsConfirm: boolean }>;
+  role: string;
 };
+export type SignUpData = { name: string; email: string; phone: string; password: string; role: string; district: string; versions: Record<string, string> };
 const AuthCtx = createContext<Ctx>(null as any);
 export const useAuth = () => useContext(AuthCtx);
 
@@ -49,9 +52,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (e2) throw new Error(e2.message);
   };
 
+  const signUp = async (d: SignUpData) => {
+    const { data, error } = await supabase.auth.signUp({
+      email: d.email.trim(),
+      password: d.password,
+      options: {
+        data: {
+          name: d.name, full_name: d.name, phone: d.phone, role: d.role, district: d.district,
+          legal_signup: { accepted_at: new Date().toISOString(), versions: d.versions },
+          marketing_optin: { sms: false },
+        },
+      },
+    });
+    if (error) throw new Error(error.message);
+    return { needsConfirm: !data.session };
+  };
+
+  const role = String((session?.user.user_metadata as any)?.role || 'vendor');
+
   const signOut = async () => {
     await supabase.auth.signOut();
   };
 
-  return <AuthCtx.Provider value={{ session, loading, signIn, signInGoogle, signOut }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ session, loading, signIn, signInGoogle, signOut, signUp, role }}>{children}</AuthCtx.Provider>;
 }

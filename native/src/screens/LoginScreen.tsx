@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Alert, Linking, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../auth';
 import { Button } from '../ui';
-import { DARK, WEBSITE } from '../config';
+import { DARK } from '../config';
 
-export default function LoginScreen() {
+export default function LoginScreen({ navigation }: any) {
   const { signIn, signInGoogle } = useAuth();
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
@@ -25,7 +25,7 @@ export default function LoginScreen() {
       <Button title="Sign in" busy={busy} onPress={() => run(() => signIn(email, pw))} />
       <View style={{ height: 12 }} />
       <Button title="Continue with Google" kind="ghost" disabled={busy} onPress={() => run(signInGoogle)} />
-      <Text style={s.link} onPress={() => Linking.openURL(WEBSITE)}>New here? Create an account on agribrige.com</Text>
+      <Text style={s.link} onPress={() => navigation.navigate('SignUp')}>New here? Create an account</Text>
     </KeyboardAvoidingView>
   );
 }

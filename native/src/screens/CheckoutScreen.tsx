@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as WebBrowser from 'expo-web-browser';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { createOrder, getProviders, startMomo } from '../api';
 import { useAuth } from '../auth';
@@ -6,8 +7,8 @@ import { useCart } from '../cart';
 import { Button, ugx } from '../ui';
 import { GREEN } from '../config';
 
-type Method = 'momo' | 'airtel' | 'cash';
-const LABEL: Record<Method, string> = { momo: 'MTN Mobile Money', airtel: 'Airtel Money', cash: 'Cash on delivery' };
+type Method = 'momo' | 'airtel' | 'card' | 'bank' | 'cash';
+const LABEL: Record<Method, string> = { momo: 'MTN Mobile Money', airtel: 'Airtel Money', card: 'Card (secure page)', bank: 'Bank transfer', cash: 'Cash on delivery' };
 
 export default function CheckoutScreen({ navigation }: any) {
   const { lines, total, clear } = useCart();
@@ -16,16 +17,34 @@ export default function CheckoutScreen({ navigation }: any) {
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState(''); // never pre-filled: the buyer types their own number
   const [prov, setProv] = useState<Record<string, boolean>>({});
+  const [banks, setBanks] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { getProviders().then((r) => setProv(r.providers || {})).catch(() => {}); }, []);
+  useEffect(() => { getProviders().then((r) => { setProv(r.providers || {}); setBanks(Array.isArray(r.bank_accounts) ? r.bank_accounts : []); }).catch(() => {}); }, []);
 
   const pay = async () => {
     if (address.trim().length < 5) return Alert.alert('Delivery address', 'Please enter where we should deliver.');
-    if (method !== 'cash' && phone.replace(/\D/g, '').length < 9) return Alert.alert('Phone number', 'Enter the mobile money number to charge.');
+    if ((method === 'momo' || method === 'airtel') && phone.replace(/\D/g, '').length < 9) return Alert.alert('Phone number', 'Enter the mobile money number to charge.');
     setBusy(true);
     try {
-      const o = await createOrder(lines, address.trim(), method === 'cash' ? 'cash' : method);
+      const o = await createOrder(lines, address.trim(), method);
+      if (method === 'bank') {
+        clear();
+        const b = banks[0];
+        Alert.alert('Order placed', b ? `Send ${ugx(total)} to ${b.bank}, account ${b.account_number} (${b.account_name}). Use ${o.order_ref} as the reference. We confirm once the money arrives.` : 'Order ' + o.order_ref + ' saved. We will contact you with bank details.');
+        return navigation.popToTop();
+      }
+      if (method === 'card') {
+        const provider = prov.pesapal ? 'pesapal' : 'flutterwave';
+        const r = await startMomo(provider, o.order_ref, total, phone.trim(), session?.user.email || '');
+        clear();
+        if (r.ok && r.link) {
+          await WebBrowser.openBrowserAsync(r.link);
+          return navigation.replace('PayWait', { orderRef: o.order_ref, message: 'Complete the card payment, then wait here for confirmation.' });
+        }
+        Alert.alert('Order saved, payment not started', (r.error || 'Card payment is unavailable') + '. Find your order under Orders.');
+        return navigation.popToTop();
+      }
       if (method === 'cash') {
         clear();
         Alert.alert('Order placed', 'Reference ' + o.order_ref + '. Pay the rider on delivery.');
@@ -51,12 +70,12 @@ export default function CheckoutScreen({ navigation }: any) {
       <Text style={s.h}>Delivery address</Text>
       <TextInput style={s.input} placeholder="Village, street, landmark, district" value={address} onChangeText={setAddress} multiline />
       <Text style={s.h}>Payment</Text>
-      {(Object.keys(LABEL) as Method[]).map((m) => (
+      {(Object.keys(LABEL) as Method[]).filter((m) => m !== 'card' || prov.pesapal || prov.flutterwave).map((m) => (
         <Pressable key={m} style={[s.opt, method === m && s.optOn]} onPress={() => setMethod(m)}>
           <Text style={[s.optT, method === m && { color: '#fff' }]}>{LABEL[m]}</Text>
         </Pressable>
       ))}
-      {method !== 'cash' && (
+      {(method === 'momo' || method === 'airtel') && (
         <>
           <Text style={s.h}>Mobile money number</Text>
           <TextInput style={s.input} placeholder="e.g. 0771234567" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
@@ -64,7 +83,7 @@ export default function CheckoutScreen({ navigation }: any) {
         </>
       )}
       <Text style={s.total}>Total {ugx(total)}</Text>
-      <Button title={method === 'cash' ? 'Place order' : 'PAY NOW'} busy={busy} onPress={pay} />
+      <Button title={method === 'cash' || method === 'bank' ? 'Place order' : 'PAY NOW'} busy={busy} onPress={pay} />
     </ScrollView>
   );
 }

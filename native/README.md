@@ -1,9 +1,16 @@
 # AgriBridge native app (React Native + Expo)
 
-Talks to the same backend and Supabase project as the website. First version covers:
-sign in (email, Google), browse and search produce, cart, checkout (MTN/Airtel push-to-PIN, cash on delivery), payment wait screen, my orders, account (privacy, deletion link, sign out).
+Talks to the same backend and Supabase project as the website.
 
-Not yet: farmer/vendor screens (listing produce), sign-up (opens the website), bank transfer, card, push notifications, Luganda/Swahili, maps, transporter features.
+**Included**
+- Sign in (email, Google) and **sign-up with the legal-consent step** (same terms versions the website records).
+- Browse/search produce, cart, checkout with MTN or Airtel push-to-PIN, card (opens the secure payment page), bank transfer (shows your bank details), cash on delivery, payment wait screen.
+- My orders, account, privacy policy and account-deletion links.
+- **Farmers** also get *My produce* (list, add, remove) and *Received* (confirm, in transit, delivered, cancel).
+
+**Not yet:** transporter and supplier screens, admin, photo upload for listings, push notifications, Luganda/Swahili, maps and delivery tracking, receipts.
+
+The JavaScript bundles for Android (`expo export`) and type-checks pass; it has not been run on a device yet.
 
 ## Run it
 ```bash

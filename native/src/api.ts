@@ -1,4 +1,4 @@
-import { API } from './config';
+import { API, WEBSITE } from './config';
 import { supabase } from './supabase';
 
 export type Listing = {
@@ -89,3 +89,48 @@ export const startMomo = (provider: string, orderRef: string, amount: number, ph
 
 export const payStatus = (orderRef: string) =>
   call<{ ok: boolean; status?: string }>('/api/pay/status?order_ref=' + encodeURIComponent(orderRef), {}, true);
+
+// ---------- sign-up legal consent (same manifest the website uses) ----------
+
+export type LegalDoc = { doc_type: string; version: string; title: string; versioned_url: string; applies_to_roles: string[] };
+
+export async function legalForRole(role: string): Promise<{ versions: Record<string, string>; docs: LegalDoc[] }> {
+  const r = await fetch(WEBSITE + '/legal/manifest.json', { headers: { 'Cache-Control': 'no-cache' } });
+  if (!r.ok) throw new Error('Could not load the latest terms. Check your connection.');
+  const m: any = await r.json();
+  const key = role === 'restaurant' || role === 'b2b' ? 'hotel' : role;
+  const docs: LegalDoc[] = ((m.role_documents[key] || []) as string[]).map((k) => m.documents[k]).filter(Boolean);
+  const versions: Record<string, string> = {};
+  docs.forEach((d) => (versions[d.doc_type] = d.version));
+  return { versions, docs };
+}
+
+// ---------- farmer side ----------
+export type NewListing = { crop_name: string; quantity_kg: number; price_per_kg: number; district: string; description: string };
+
+export const createListing = (l: NewListing) =>
+  call<{ ok: boolean }>('/api/listings', { method: 'POST', body: JSON.stringify({ ...l, sale_unit: 'per kg' }) }, true);
+
+export const setOrderStatus = (orderId: string, status: 'confirmed' | 'in_transit' | 'delivered' | 'cancelled') =>
+  call<{ ok?: boolean }>('/api/orders/' + encodeURIComponent(orderId) + '/status', { method: 'POST', body: JSON.stringify({ status }) }, true);
+
+export async function myListings(): Promise<Listing[]> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { data, error } = await supabase.from('listings').select('*').eq('farmer_id', u.user.id).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return (data || []) as Listing[];
+}
+
+export async function farmerOrders(): Promise<any[]> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { data, error } = await supabase.from('orders').select('*').eq('farmer_id', u.user.id).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+
+export async function removeListing(id: string) {
+  const { error } = await supabase.from('listings').update({ is_available: false }).eq('id', id);
+  if (error) throw new Error(error.message);
+}

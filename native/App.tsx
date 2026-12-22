@@ -14,6 +14,10 @@ import CartScreen from './src/screens/CartScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import PayWaitScreen from './src/screens/PayWaitScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
+import SignUpScreen from './src/screens/SignUpScreen';
+import SellScreen from './src/screens/SellScreen';
+import ReceivedScreen from './src/screens/ReceivedScreen';
+import AddListingScreen from './src/screens/AddListingScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import { DARK, GREEN } from './src/config';
 
@@ -22,11 +26,15 @@ const Tab = createBottomTabNavigator();
 
 function Tabs() {
   const { lines } = useCart();
+  const { role } = useAuth();
+  const farmer = role === 'farmer';
   return (
     <Tab.Navigator screenOptions={{ tabBarActiveTintColor: GREEN, headerStyle: { backgroundColor: DARK }, headerTintColor: '#fff' }}>
       <Tab.Screen name="Market" component={HomeScreen} />
       <Tab.Screen name="Cart" component={CartScreen} options={{ tabBarBadge: lines.length || undefined }} />
       <Tab.Screen name="Orders" component={OrdersScreen} />
+      {farmer && <Tab.Screen name="Sell" component={SellScreen} options={{ title: 'My produce' }} />}
+      {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ title: 'Received' }} />}
       <Tab.Screen name="Account" component={AccountScreen} />
     </Tab.Navigator>
   );
@@ -42,10 +50,14 @@ function Root() {
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
+          <Stack.Screen name="AddListing" component={AddListingScreen} options={{ title: 'Add produce' }} />
           <Stack.Screen name="PayWait" component={PayWaitScreen} options={{ title: 'Payment', headerBackVisible: false }} />
         </>
       ) : (
-        <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+        <>
+          <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
+          <Stack.Screen name="SignUp" component={SignUpScreen} options={{ title: 'Create account' }} />
+        </>
       )}
     </Stack.Navigator>
   );
