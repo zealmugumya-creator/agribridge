@@ -9,7 +9,7 @@
   },
   "android": {
     "backgroundColor": "#050B08",
-    "minWebViewVersion": 80
+    "allowMixedContent": false
   },
   "plugins": {
     "SplashScreen": {
@@ -21,5 +21,9 @@
       "style": "DARK",
       "backgroundColor": "#050B08"
     }
+  },
+  "server": {
+    "androidScheme": "https",
+    "hostname": "app.agribrige.com"
   }
 }
