@@ -25,6 +25,16 @@ for (const p of perms) {
     manifest = manifest.replace(/(\s*)<\/manifest>/, `\n    ${line}$1</manifest>`);
   }
 }
+if (!manifest.includes('android:scheme="com.agribridge.app"')) {
+  // Deep link used to return from the system browser after Google sign-in.
+  manifest = manifest.replace(/(<activity[\s\S]*?<\/intent-filter>)/, `$1
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.agribridge.app" android:host="auth" />
+            </intent-filter>`);
+}
 manifest = manifest
   .replace(/android:allowBackup="true"/, 'android:allowBackup="false"')
   .replace(/<application(?![^>]*usesCleartextTraffic)/, '<application\n        android:usesCleartextTraffic="false"');

@@ -23,7 +23,13 @@
     }
   },
   "server": {
+    "url": "https://agribrige.com",
     "androidScheme": "https",
-    "hostname": "app.agribrige.com"
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "agribrige.com",
+      "*.agribrige.com",
+      "*.supabase.co"
+    ]
   }
 }

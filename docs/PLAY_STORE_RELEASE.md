@@ -63,11 +63,30 @@ keytool -genkeypair -v -storetype PKCS12 -keystore agribridge-upload.p12 \
 
 ---
 
-## 5. Known gaps (not blockers for a first test release)
+## 5. How updates reach users (no new Play upload for normal changes)
 
-- **Google sign-in:** Google blocks sign-in inside an embedded WebView ("disallowed_useragent"). Email and phone sign-in work. Google sign-in in the app needs a Custom Tab or a native plugin; it is not done.
-- **Push notifications:** the web push service worker does not work in the Android WebView. Native push needs `@capacitor/push-notifications`, a Firebase project and `google-services.json`. It is not done.
-- **Edge-to-edge:** Android 15+ draws apps under the status and navigation bars. Check the top bar and bottom buttons on a real phone and tell us if anything is covered.
+The app is a native shell that loads the live site (`server.url` = `https://agribrige.com`). So:
+
+- **Web changes** (new features, fixes, prices, text): deploy to Cloudflare as you do now. Every user sees it the next time they open the app. No Play review, no new `.aab`.
+- **Native changes** (new plugin, permission, icon, target SDK): bump the version code, run the **Android release** workflow, upload the new `.aab` to Play. Needed rarely.
+- If the phone is offline, the app shows `offline.html` with a Try again button.
+
+Because the app depends on the live site, a broken deploy breaks the app too. Test on agribrige.com first.
+
+Play policy note: the app must offer more than a plain website. It uses native features (location, back button, system-browser sign-in, splash screen); keep adding native value over time, and do not describe it as a "website" in the listing.
+
+## 6. One-time setup for Google sign-in in the app
+
+Google blocks sign-in inside embedded browsers, so the app opens the system browser and returns by a deep link. In **Supabase, Authentication, URL Configuration, Redirect URLs** add:
+
+`com.agribridge.app://auth`
+
+Save. Without this, Google sign-in in the app will fail while email sign-in still works.
+
+## 6b. Known gaps
+
+- **Push notifications:** web push does not work in the Android WebView. Native push needs `@capacitor/push-notifications`, Firebase and `google-services.json`. Not done.
+- **Edge-to-edge:** Android 15+ draws under the status and navigation bars. Check the top bar and bottom buttons on a real phone.
 - **iOS:** needs a Mac and an Apple Developer account. Not part of this work.
 
 ---
@@ -115,4 +134,4 @@ Backend done. To finish:
 
 - No `.aab` or `.apk` has been built yet. The environment this was prepared in has no Android SDK. The patch script was checked against a freshly generated Capacitor 8 project; the Gradle build itself runs for the first time on GitHub.
 - No Play Console listing, data-safety form or content rating has been submitted.
-- Google sign-in and native push are not done (section 5).
+- Native push is not done. Google sign-in in the app is coded but untested on a device and needs the Supabase redirect in section 6.

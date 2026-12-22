@@ -13918,6 +13918,7 @@ function splashGoogleLogin() {
   // Trigger Google OAuth
   setTimeout(function(){
     if(typeof sbAuth !== 'undefined' && sbAuth.auth){
+      if (abNativeGoogle()) return;
       sbAuth.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: window.location.origin } });
     } else { openModal('loginModal'); }
   }, 400);
@@ -15623,6 +15624,7 @@ async function doGoogleLogin(source) {
   var btn = document.getElementById(source === 'register' ? 'googleRegisterBtn' : 'googleLoginBtn');
   if (btn) btn.disabled = true;
   try {
+    if (abNativeGoogle()) { if (btn) btn.disabled = false; return; }
     var res = await sbAuth.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -15637,6 +15639,39 @@ async function doGoogleLogin(source) {
     showToast('Google sign-in could not start. Please use email/password or try again.');
   }
 }
+
+/* ---- Android/iOS app (Capacitor) hooks. No-ops in a normal browser. ---- */
+function abNativeGoogle() {
+  var C = window.Capacitor;
+  if (!C || !C.isNativePlatform || !C.isNativePlatform() || !C.Plugins || !C.Plugins.Browser) return false;
+  sbAuth.auth.signInWithOAuth({ provider: 'google', options: {
+    redirectTo: 'com.agribridge.app://auth', skipBrowserRedirect: true,
+    queryParams: { prompt: 'select_account' } } })
+  .then(function(r){ if (r && r.data && r.data.url) C.Plugins.Browser.open({ url: r.data.url }); else throw (r && r.error) || new Error('no url'); })
+  .catch(function(){ showToast('Google sign-in could not start. Please use email/password or try again.'); });
+  return true;
+}
+(function abNativeInit(){
+  var C = window.Capacitor;
+  if (!C || !C.isNativePlatform || !C.isNativePlatform() || !C.Plugins || !C.Plugins.App) return;
+  var A = C.Plugins.App;
+  A.addListener('appUrlOpen', function(ev){
+    try {
+      var u = String(ev.url || '');
+      if (u.indexOf('com.agribridge.app://auth') !== 0) return;
+      try { C.Plugins.Browser && C.Plugins.Browser.close(); } catch(e){}
+      var q = new URLSearchParams((u.split('#')[1] || '') + '&' + ((u.split('?')[1] || '').split('#')[0]));
+      var at = q.get('access_token'), rt = q.get('refresh_token');
+      if (at && rt && sbAuth) sbAuth.auth.setSession({ access_token: at, refresh_token: rt });
+      else showToast('Google sign-in did not complete. Please try again.');
+    } catch(e) {}
+  });
+  A.addListener('backButton', function(ev){
+    var open = document.querySelector('.modal.open, .modal-overlay.open');
+    if (open && typeof closeModal === 'function' && open.id) { closeModal(open.id); return; }
+    if (ev && ev.canGoBack) history.back(); else A.exitApp();
+  });
+})();
 
 function _isGoogleUser(u) {
   var a = (u && u.app_metadata) || {};
