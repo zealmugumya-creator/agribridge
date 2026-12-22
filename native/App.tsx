@@ -5,6 +5,14 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { I18nProvider, useI18n } from './src/i18n';
+import TrackScreen from './src/screens/TrackScreen';
+import ReceiptScreen from './src/screens/ReceiptScreen';
+import AlertsScreen from './src/screens/AlertsScreen';
+import JobsScreen from './src/screens/JobsScreen';
+import MyDeliveriesScreen from './src/screens/MyDeliveriesScreen';
+import SupplierScreen from './src/screens/SupplierScreen';
+import AddProductScreen from './src/screens/AddProductScreen';
 import { AuthProvider, useAuth } from './src/auth';
 import { CartProvider, useCart } from './src/cart';
 import LoginScreen from './src/screens/LoginScreen';
@@ -28,14 +36,18 @@ function Tabs() {
   const { lines } = useCart();
   const { role } = useAuth();
   const farmer = role === 'farmer';
+  const { t } = useI18n();
   return (
     <Tab.Navigator screenOptions={{ tabBarActiveTintColor: GREEN, headerStyle: { backgroundColor: DARK }, headerTintColor: '#fff' }}>
-      <Tab.Screen name="Market" component={HomeScreen} />
-      <Tab.Screen name="Cart" component={CartScreen} options={{ tabBarBadge: lines.length || undefined }} />
-      <Tab.Screen name="Orders" component={OrdersScreen} />
+      <Tab.Screen name="Market" component={HomeScreen} options={{ title: t('market') }} />
+      <Tab.Screen name="Cart" component={CartScreen} options={{ title: t('cart'), tabBarBadge: lines.length || undefined }} />
+      <Tab.Screen name="Orders" component={OrdersScreen} options={{ title: t('orders') }} />
       {farmer && <Tab.Screen name="Sell" component={SellScreen} options={{ title: 'My produce' }} />}
       {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ title: 'Received' }} />}
-      <Tab.Screen name="Account" component={AccountScreen} />
+      {role === 'transporter' && <Tab.Screen name="Jobs" component={JobsScreen} />}
+      {role === 'transporter' && <Tab.Screen name="MyDeliveries" component={MyDeliveriesScreen} options={{ title: 'My deliveries' }} />}
+      {role === 'supplier' && <Tab.Screen name="Products" component={SupplierScreen} options={{ title: 'My products' }} />}
+      <Tab.Screen name="Account" component={AccountScreen} options={{ title: t('account') }} />
     </Tab.Navigator>
   );
 }
@@ -50,6 +62,10 @@ function Root() {
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
+ <Stack.Screen name="Track" component={TrackScreen} options={{ title: 'Track order' }} />
+          <Stack.Screen name="Receipt" component={ReceiptScreen} />
+          <Stack.Screen name="Alerts" component={AlertsScreen} options={{ title: 'Notifications' }} />
+          <Stack.Screen name="AddProduct" component={AddProductScreen} options={{ title: 'Add product' }} />
           <Stack.Screen name="AddListing" component={AddListingScreen} options={{ title: 'Add produce' }} />
           <Stack.Screen name="PayWait" component={PayWaitScreen} options={{ title: 'Payment', headerBackVisible: false }} />
         </>
@@ -66,14 +82,14 @@ function Root() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AuthProvider>
+      <I18nProvider><AuthProvider>
         <CartProvider>
           <NavigationContainer>
             <StatusBar style="light" />
             <Root />
           </NavigationContainer>
         </CartProvider>
-      </AuthProvider>
+      </AuthProvider></I18nProvider>
     </SafeAreaProvider>
   );
 }

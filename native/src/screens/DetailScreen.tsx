@@ -3,10 +3,12 @@ import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, ugx } from '../ui';
 import { useCart } from '../cart';
 import { DARK } from '../config';
+import { useI18n } from '../i18n';
 
 export default function DetailScreen({ route, navigation }: any) {
   const l = route.params.listing;
   const { add } = useCart();
+  const { t } = useI18n();
   const [qty, setQty] = useState(1);
   const unit = l.unit || l.sale_unit || 'kg';
   const max = Number(l.quantity_kg) > 0 ? Number(l.quantity_kg) : 9999;
@@ -26,7 +28,7 @@ export default function DetailScreen({ route, navigation }: any) {
       </View>
       <Text style={s.total}>Total {ugx(l.price_per_kg * qty)}</Text>
       <Button
-        title="Add to cart"
+        title={t('addToCart')}
         onPress={() => {
           add({ id: l.id, name: l.crop_name, price: Number(l.price_per_kg), qty, unit, farmerId: l.farmer_id });
           navigation.navigate('Tabs', { screen: 'Cart' });

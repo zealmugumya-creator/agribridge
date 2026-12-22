@@ -25,7 +25,20 @@
     },
     "scheme": "agribridge",
     "plugins": [
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AgriBridge uses your photos to show your produce to buyers.",
+          "cameraPermission": "AgriBridge uses the camera for produce and delivery photos."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "AgriBridge shares your location with the buyer during a delivery."
+        }
+      ]
     ]
   }
 }

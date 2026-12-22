@@ -3,12 +3,16 @@
 Talks to the same backend and Supabase project as the website.
 
 **Included**
-- Sign in (email, Google) and **sign-up with the legal-consent step** (same terms versions the website records).
-- Browse/search produce, cart, checkout with MTN or Airtel push-to-PIN, card (opens the secure payment page), bank transfer (shows your bank details), cash on delivery, payment wait screen.
-- My orders, account, privacy policy and account-deletion links.
-- **Farmers** also get *My produce* (list, add, remove) and *Received* (confirm, in transit, delivered, cancel).
+- Sign in (email, Google) and sign-up with the legal-consent step.
+- Browse/search produce, cart, checkout with MTN or Airtel push-to-PIN, card (secure page), bank transfer, cash on delivery, payment wait screen.
+- My orders with **Track** and **Receipt**, a tracking page (code or order ref), notifications list, privacy and account-deletion links.
+- **Photos** for listings and supplier products (camera or gallery).
+- **Farmers:** My produce (list, add with photo, remove) and Received orders (confirm, in transit, delivered, cancel).
+- **Transporters:** Jobs (availability switch, claim), My deliveries (pickup, start trip, handover code + photo proof, share location, call farmer).
+- **Suppliers:** My products (add with photo, delete).
+- **Languages:** English, Kiswahili, Luganda for the main buttons and tabs. The Luganda text must be reviewed by a native speaker.
 
-**Not yet:** transporter and supplier screens, admin, photo upload for listings, push notifications, Luganda/Swahili, maps and delivery tracking, receipts.
+**Not yet:** admin (use the website), push notifications (need a Firebase project), transporter earnings screen, live map, full translation of every screen, and editing existing listings or products.
 
 The JavaScript bundles for Android (`expo export`) and type-checks pass; it has not been run on a device yet.
 

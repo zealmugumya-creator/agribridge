@@ -2,10 +2,12 @@ import React from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Button, Center, ugx } from '../ui';
 import { useCart } from '../cart';
+import { useI18n } from '../i18n';
 
 export default function CartScreen({ navigation }: any) {
   const { lines, setQty, total } = useCart();
-  if (!lines.length) return <Center><Text style={{ color: '#667' }}>Your cart is empty.</Text></Center>;
+  const { t } = useI18n();
+  if (!lines.length) return <Center><Text style={{ color: '#667' }}>{t('empty')}</Text></Center>;
   return (
     <View style={{ flex: 1, backgroundColor: '#F4FAF5' }}>
       <FlatList
@@ -25,8 +27,8 @@ export default function CartScreen({ navigation }: any) {
         )}
       />
       <View style={s.foot}>
-        <Text style={s.total}>Total {ugx(total)}</Text>
-        <Button title="Checkout" onPress={() => navigation.navigate('Checkout')} />
+        <Text style={s.total}>{t('total')} {ugx(total)}</Text>
+        <Button title={t('checkout')} onPress={() => navigation.navigate('Checkout')} />
       </View>
     </View>
   );

@@ -106,7 +106,7 @@ export async function legalForRole(role: string): Promise<{ versions: Record<str
 }
 
 // ---------- farmer side ----------
-export type NewListing = { crop_name: string; quantity_kg: number; price_per_kg: number; district: string; description: string };
+export type NewListing = { crop_name: string; quantity_kg: number; price_per_kg: number; district: string; description: string; image_url?: string };
 
 export const createListing = (l: NewListing) =>
   call<{ ok: boolean }>('/api/listings', { method: 'POST', body: JSON.stringify({ ...l, sale_unit: 'per kg' }) }, true);
@@ -132,5 +132,69 @@ export async function farmerOrders(): Promise<any[]> {
 
 export async function removeListing(id: string) {
   const { error } = await supabase.from('listings').update({ is_available: false }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// ---------- photos ----------
+export async function uploadPhoto(uri: string, kind: 'listings' | 'supplies' | 'avatars' = 'listings'): Promise<string> {
+  const t = await token();
+  if (!t) throw new Error('Please sign in again.');
+  const ext = (uri.split('.').pop() || 'jpg').toLowerCase();
+  const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  const fd = new FormData();
+  fd.append('kind', kind);
+  fd.append('file', { uri, name: 'photo.' + ext, type } as any);
+  const r = await fetch(API + '/api/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, body: fd });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Upload failed');
+  return j.url as string;
+}
+
+// ---------- tracking, receipts, notifications ----------
+export const track = (code: string) => call<any>('/api/track/' + encodeURIComponent(code.replace(/\s+/g, '')));
+export const receipt = (orderId: string) => call<any>('/api/buyer/orders/' + encodeURIComponent(orderId) + '/receipt', {}, true);
+export const notifications = () => call<{ notifications: any[]; unread: number }>('/api/user/notifications', {}, true);
+export const markAllRead = () => call<any>('/api/user/notifications/read-all', { method: 'POST' }, true);
+
+// ---------- transporter ----------
+export const tpMe = () => call<any>('/api/transporter/me', {}, true);
+export const tpJobs = () => call<{ jobs: any[] }>('/api/transporter/jobs', {}, true);
+export const tpClaim = (id: string) => call<any>('/api/transporter/jobs/' + id + '/claim', { method: 'POST', body: '{}' }, true);
+export const tpDeliveries = () => call<{ deliveries: any[] }>('/api/transporter/deliveries', {}, true);
+export const tpAdvance = (id: string, status: string) =>
+  call<any>('/api/transporter/deliveries/' + id + '/status', { method: 'POST', body: JSON.stringify({ status }) }, true);
+export const tpAvailability = (is_available: boolean) =>
+  call<any>('/api/transporter/availability', { method: 'POST', body: JSON.stringify({ is_available }) }, true);
+export const tpLocation = (lat: number, lng: number) =>
+  call<any>('/api/transporter/location', { method: 'POST', body: JSON.stringify({ lat, lng }) }, true);
+export async function tpProof(id: string, code: string, photoUri: string) {
+  const t = await token();
+  if (!t) throw new Error('Please sign in again.');
+  const fd = new FormData();
+  fd.append('code', code);
+  fd.append('photo', { uri: photoUri, name: 'proof.jpg', type: 'image/jpeg' } as any);
+  const r = await fetch(API + '/api/transporter/deliveries/' + id + '/proof', { method: 'POST', headers: { Authorization: 'Bearer ' + t }, body: fd });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Could not submit proof');
+  return j;
+}
+
+// ---------- supplier ----------
+export type Product = { id: string; name: string; category?: string; brand?: string; price: number; unit?: string; stock_qty?: number; in_stock?: boolean; image_url?: string };
+export async function myProducts(): Promise<Product[]> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { data, error } = await supabase.from('supplier_products').select('*').eq('supplier_id', u.user.id).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return (data || []) as Product[];
+}
+export async function addProduct(p: { name: string; category: string; brand: string; price: number; unit: string; stock_qty: number; description: string; image_url?: string }) {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { error } = await supabase.from('supplier_products').insert({ ...p, supplier_id: u.user.id, in_stock: p.stock_qty > 0 });
+  if (error) throw new Error(error.message);
+}
+export async function deleteProduct(id: string) {
+  const { error } = await supabase.from('supplier_products').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }

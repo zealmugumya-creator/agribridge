@@ -3,8 +3,10 @@ import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, StyleShe
 import { getListings, Listing } from '../api';
 import { ugx } from '../ui';
 import { DARK } from '../config';
+import { useI18n } from '../i18n';
 
 export default function HomeScreen({ navigation }: any) {
+  const { t } = useI18n();
   const [items, setItems] = useState<Listing[]>([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
@@ -22,7 +24,7 @@ export default function HomeScreen({ navigation }: any) {
   if (loading) return <View style={s.c}><ActivityIndicator size="large" color={DARK} /></View>;
   return (
     <View style={{ flex: 1, backgroundColor: '#F4FAF5' }}>
-      <TextInput style={s.search} placeholder="Search maize, matooke, tomatoes…" value={q} onChangeText={setQ} />
+      <TextInput style={s.search} placeholder={t('search')} value={q} onChangeText={setQ} />
       {!!err && <Text style={s.err}>{err} — pull down to retry</Text>}
       <FlatList
         data={shown}
