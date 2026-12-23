@@ -13,6 +13,9 @@ import JobsScreen from './src/screens/JobsScreen';
 import MyDeliveriesScreen from './src/screens/MyDeliveriesScreen';
 import SupplierScreen from './src/screens/SupplierScreen';
 import AddProductScreen from './src/screens/AddProductScreen';
+import EditListingScreen from './src/screens/EditListingScreen';
+import EditProductScreen from './src/screens/EditProductScreen';
+import EarningsScreen from './src/screens/EarningsScreen';
 import { AuthProvider, useAuth } from './src/auth';
 import { CartProvider, useCart } from './src/cart';
 import LoginScreen from './src/screens/LoginScreen';
@@ -46,6 +49,7 @@ function Tabs() {
       {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ title: 'Received' }} />}
       {role === 'transporter' && <Tab.Screen name="Jobs" component={JobsScreen} />}
       {role === 'transporter' && <Tab.Screen name="MyDeliveries" component={MyDeliveriesScreen} options={{ title: 'My deliveries' }} />}
+      {role === 'transporter' && <Tab.Screen name="Earnings" component={EarningsScreen} />}
       {role === 'supplier' && <Tab.Screen name="Products" component={SupplierScreen} options={{ title: 'My products' }} />}
       <Tab.Screen name="Account" component={AccountScreen} options={{ title: t('account') }} />
     </Tab.Navigator>
@@ -62,7 +66,9 @@ function Root() {
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
- <Stack.Screen name="Track" component={TrackScreen} options={{ title: 'Track order' }} />
+ <Stack.Screen name="EditListing" component={EditListingScreen} options={{ title: 'Edit produce' }} />
+          <Stack.Screen name="EditProduct" component={EditProductScreen} options={{ title: 'Edit product' }} />
+          <Stack.Screen name="Track" component={TrackScreen} options={{ title: 'Track order' }} />
           <Stack.Screen name="Receipt" component={ReceiptScreen} />
           <Stack.Screen name="Alerts" component={AlertsScreen} options={{ title: 'Notifications' }} />
           <Stack.Screen name="AddProduct" component={AddProductScreen} options={{ title: 'Add product' }} />

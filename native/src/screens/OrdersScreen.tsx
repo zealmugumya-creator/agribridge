@@ -3,8 +3,10 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, View } f
 import { useFocusEffect } from '@react-navigation/native';
 import { getMyOrders, Order } from '../api';
 import { Center, ugx } from '../ui';
+import { useI18n } from '../i18n';
 
 export default function OrdersScreen({ navigation }: any) {
+  const { t } = useI18n();
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [err, setErr] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -23,15 +25,15 @@ export default function OrdersScreen({ navigation }: any) {
       keyExtractor={(o) => o.id}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
       ListHeaderComponent={err ? <Text style={{ color: '#b3261e' }}>{err}</Text> : undefined}
-      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#667', marginTop: 40 }}>No orders yet.</Text>}
+      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#667', marginTop: 40 }}>{t('noOrders')}</Text>}
       renderItem={({ item }) => (
         <View style={s.card}>
           <Text style={s.name}>{item.product || 'Order'} {item.quantity ? '× ' + item.quantity : ''}</Text>
           <Text style={s.meta}>Status: {item.status || 'pending'} · Payment: {item.payment_status || 'pending'}</Text>
           <Text style={s.meta}>{ugx(item.total_price ?? item.total_amount ?? 0)}{item.tracking_code ? ' · Track ' + item.tracking_code : ''}</Text>
           <View style={{ flexDirection: 'row', gap: 18, marginTop: 8 }}>
-            <Text style={s.act} onPress={() => navigation.navigate('Track', { code: item.tracking_code || item.order_ref || '' })}>Track</Text>
-            <Text style={s.act} onPress={() => navigation.navigate('Receipt', { orderId: item.id })}>Receipt</Text>
+            <Text style={s.act} onPress={() => navigation.navigate('Track', { code: item.tracking_code || item.order_ref || '' })}>{t('track')}</Text>
+            <Text style={s.act} onPress={() => navigation.navigate('Receipt', { orderId: item.id })}>{t('receipt')}</Text>
           </View>
         </View>
       )}

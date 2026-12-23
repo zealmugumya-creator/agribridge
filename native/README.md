@@ -12,7 +12,9 @@ Talks to the same backend and Supabase project as the website.
 - **Suppliers:** My products (add with photo, delete).
 - **Languages:** English, Kiswahili, Luganda for the main buttons and tabs. The Luganda text must be reviewed by a native speaker.
 
-**Not yet:** admin (use the website), push notifications (need a Firebase project), transporter earnings screen, live map, full translation of every screen, and editing existing listings or products.
+Also: edit produce and products, transporter earnings summary.
+
+**Not yet:** admin (use the website), push notifications (need a Firebase project), live map, and translation of the remaining screens (farmer, transporter and supplier screens are English only).
 
 The JavaScript bundles for Android (`expo export`) and type-checks pass; it has not been run on a device yet.
 

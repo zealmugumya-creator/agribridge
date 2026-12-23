@@ -5,6 +5,7 @@ import { createOrder, getProviders, startMomo } from '../api';
 import { useAuth } from '../auth';
 import { useCart } from '../cart';
 import { Button, ugx } from '../ui';
+import { useI18n } from '../i18n';
 import { GREEN } from '../config';
 
 type Method = 'momo' | 'airtel' | 'card' | 'bank' | 'cash';
@@ -12,6 +13,7 @@ const LABEL: Record<Method, string> = { momo: 'MTN Mobile Money', airtel: 'Airte
 
 export default function CheckoutScreen({ navigation }: any) {
   const { lines, total, clear } = useCart();
+  const { t } = useI18n();
   const { session } = useAuth();
   const [method, setMethod] = useState<Method>('momo');
   const [address, setAddress] = useState('');
@@ -67,9 +69,9 @@ export default function CheckoutScreen({ navigation }: any) {
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 16 }}>
-      <Text style={s.h}>Delivery address</Text>
+      <Text style={s.h}>{t('deliveryAddress')}</Text>
       <TextInput style={s.input} placeholder="Village, street, landmark, district" value={address} onChangeText={setAddress} multiline />
-      <Text style={s.h}>Payment</Text>
+      <Text style={s.h}>{t('payment')}</Text>
       {(Object.keys(LABEL) as Method[]).filter((m) => m !== 'card' || prov.pesapal || prov.flutterwave).map((m) => (
         <Pressable key={m} style={[s.opt, method === m && s.optOn]} onPress={() => setMethod(m)}>
           <Text style={[s.optT, method === m && { color: '#fff' }]}>{LABEL[m]}</Text>
@@ -77,13 +79,13 @@ export default function CheckoutScreen({ navigation }: any) {
       ))}
       {(method === 'momo' || method === 'airtel') && (
         <>
-          <Text style={s.h}>Mobile money number</Text>
+          <Text style={s.h}>{t('phoneMoney')}</Text>
           <TextInput style={s.input} placeholder="e.g. 0771234567" keyboardType="phone-pad" value={phone} onChangeText={setPhone} />
-          <Text style={s.hint}>You will get a prompt on this phone to enter your PIN.</Text>
+          <Text style={s.hint}>{t('pinHint')}</Text>
         </>
       )}
-      <Text style={s.total}>Total {ugx(total)}</Text>
-      <Button title={method === 'cash' || method === 'bank' ? 'Place order' : 'PAY NOW'} busy={busy} onPress={pay} />
+      <Text style={s.total}>{t('total')} {ugx(total)}</Text>
+      <Button title={method === 'cash' || method === 'bank' ? t('placeOrder') : t('payNow')} busy={busy} onPress={pay} />
     </ScrollView>
   );
 }

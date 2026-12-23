@@ -198,3 +198,14 @@ export async function deleteProduct(id: string) {
   const { error } = await supabase.from('supplier_products').delete().eq('id', id);
   if (error) throw new Error(error.message);
 }
+
+// ---------- edits and earnings ----------
+export const updateListing = (id: string, patch: { crop_name?: string; price_per_kg?: number; quantity_kg?: number; description?: string; is_available?: boolean }) =>
+  call<any>('/api/listings/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify(patch) }, true);
+
+export async function updateProduct(id: string, patch: { name?: string; price?: number; stock_qty?: number; description?: string }) {
+  const { error } = await supabase.from('supplier_products').update({ ...patch, ...(patch.stock_qty != null ? { in_stock: patch.stock_qty > 0 } : {}) }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export const tpEarnings = () => call<any>('/api/transporter/earnings', {}, true);

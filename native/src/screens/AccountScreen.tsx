@@ -15,13 +15,13 @@ export default function AccountScreen({ navigation }: any) {
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 18 }}>
         {LANGS.map(([k, l]) => (<View key={k} style={{ flex: 1 }}><Button title={l} kind={lang === k ? 'primary' : 'ghost'} onPress={() => setLang(k)} /></View>))}
       </View>
-      <Button title="Notifications" kind="ghost" onPress={() => navigation.navigate('Alerts')} />
+      <Button title={t('notifications')} kind="ghost" onPress={() => navigation.navigate('Alerts')} />
       <View style={{ height: 10 }} />
       <Button title={t('track')} kind="ghost" onPress={() => navigation.navigate('Track')} />
       <View style={{ height: 10 }} />
-      <Button title="Privacy policy" kind="ghost" onPress={() => Linking.openURL(WEBSITE + '/legal/privacy-policy.html')} />
+      <Button title={t('privacy')} kind="ghost" onPress={() => Linking.openURL(WEBSITE + '/legal/privacy-policy.html')} />
       <View style={{ height: 10 }} />
-      <Button title="Delete my account" kind="ghost" onPress={() => Linking.openURL(WEBSITE + '/delete-account')} />
+      <Button title={t('deleteAcc')} kind="ghost" onPress={() => Linking.openURL(WEBSITE + '/delete-account')} />
       <View style={{ height: 10 }} />
       <Button title={t('signOut')} onPress={() => Alert.alert('Sign out?', '', [{ text: 'Cancel' }, { text: 'Sign out', onPress: signOut }])} />
     </View>

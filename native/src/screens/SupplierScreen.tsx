@@ -22,10 +22,11 @@ export default function SupplierScreen({ navigation }: any) {
               <Text style={s.n}>{item.name}</Text>
               <Text style={s.m}>{ugx(item.price)} / {item.unit || 'unit'} · stock {item.stock_qty ?? 0}</Text>
             </View>
+            <Text style={s.ed} onPress={() => navigation.navigate('EditProduct', { product: item })}>Edit</Text>
             <Text style={s.rm} onPress={() => Alert.alert('Delete product?', '', [{ text: 'Cancel' }, { text: 'Delete', style: 'destructive', onPress: async () => { try { await deleteProduct(item.id); load(); } catch (e: any) { Alert.alert('Failed', e.message); } } }])}>Delete</Text>
           </View>
         )} />
     </View>
   );
 }
-const s = StyleSheet.create({ card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10 }, n: { fontWeight: '700', fontSize: 16 }, m: { color: '#667', marginTop: 2 }, rm: { color: '#b3261e', fontWeight: '700', padding: 8 } });
+const s = StyleSheet.create({ card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10 }, n: { fontWeight: '700', fontSize: 16 }, m: { color: '#667', marginTop: 2 }, ed: { color: '#1B7F3B', fontWeight: '700', padding: 8 }, rm: { color: '#b3261e', fontWeight: '700', padding: 8 } });

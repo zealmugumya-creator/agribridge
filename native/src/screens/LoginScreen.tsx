@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../auth';
 import { Button } from '../ui';
+import { useI18n } from '../i18n';
 import { DARK } from '../config';
 
 export default function LoginScreen({ navigation }: any) {
   const { signIn, signInGoogle } = useAuth();
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,12 +22,12 @@ export default function LoginScreen({ navigation }: any) {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.wrap}>
       <Text style={s.logo}>AgriBridge</Text>
       <Text style={s.tag}>Fresh from Ugandan farms</Text>
-      <TextInput style={s.input} placeholder="Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
-      <TextInput style={s.input} placeholder="Password" secureTextEntry value={pw} onChangeText={setPw} />
-      <Button title="Sign in" busy={busy} onPress={() => run(() => signIn(email, pw))} />
+      <TextInput style={s.input} placeholder={t('email')} autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+      <TextInput style={s.input} placeholder={t('password')} secureTextEntry value={pw} onChangeText={setPw} />
+      <Button title={t('signIn')} busy={busy} onPress={() => run(() => signIn(email, pw))} />
       <View style={{ height: 12 }} />
-      <Button title="Continue with Google" kind="ghost" disabled={busy} onPress={() => run(signInGoogle)} />
-      <Text style={s.link} onPress={() => navigation.navigate('SignUp')}>New here? Create an account</Text>
+      <Button title={t('google')} kind="ghost" disabled={busy} onPress={() => run(signInGoogle)} />
+      <Text style={s.link} onPress={() => navigation.navigate('SignUp')}>{t('newHere')}</Text>
     </KeyboardAvoidingView>
   );
 }

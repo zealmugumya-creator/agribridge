@@ -27,6 +27,7 @@ export default function SellScreen({ navigation }: any) {
               <Text style={s.name}>{item.crop_name}</Text>
               <Text style={s.meta}>{item.quantity_kg} kg · {ugx(item.price_per_kg)}/kg · {item.is_available === false ? 'hidden' : 'live'}</Text>
             </View>
+            <Text style={s.ed} onPress={() => navigation.navigate('EditListing', { listing: item })}>Edit</Text>
             {item.is_available !== false && (
               <Text style={s.rm} onPress={() => Alert.alert('Remove listing?', 'Buyers will no longer see it.', [{ text: 'Cancel' }, { text: 'Remove', style: 'destructive', onPress: async () => { try { await removeListing(item.id); load(); } catch (e: any) { Alert.alert('Failed', e.message); } } }])}>Remove</Text>
             )}
@@ -40,5 +41,6 @@ const s = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10 },
   name: { fontWeight: '700', fontSize: 16 },
   meta: { color: '#667', marginTop: 2 },
+  ed: { color: '#1B7F3B', fontWeight: '700', padding: 8 },
   rm: { color: '#b3261e', fontWeight: '700', padding: 8 },
 });

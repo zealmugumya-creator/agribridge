@@ -21,6 +21,18 @@ const D: Record<string, Record<Lang, string>> = {
   deliveryAddress: { en: 'Delivery address', sw: 'Anwani ya kupelekewa', lg: 'Addiresi y’okutuusaako' },
   total: { en: 'Total', sw: 'Jumla', lg: 'Omugatte' },
   track: { en: 'Track order', sw: 'Fuatilia oda', lg: 'Goberera order' },
+  email: { en: 'Email', sw: 'Barua pepe', lg: 'Email' },
+  password: { en: 'Password', sw: 'Nenosiri', lg: 'Ekigambo ky’ekyama' },
+  google: { en: 'Continue with Google', sw: 'Endelea na Google', lg: 'Weyongere ne Google' },
+  newHere: { en: 'New here? Create an account', sw: 'Mgeni? Fungua akaunti', lg: 'Muggya? Yiguulawo akawunti' },
+  payment: { en: 'Payment', sw: 'Malipo', lg: 'Okusasula' },
+  phoneMoney: { en: 'Mobile money number', sw: 'Namba ya pesa ya simu', lg: 'Namba ya mobile money' },
+  pinHint: { en: 'You will get a prompt on this phone to enter your PIN.', sw: 'Utapata ujumbe kwenye simu hii kuweka PIN yako.', lg: 'Ojja kufuna obubaka ku ssimu eno okussaamu PIN yo.' },
+  noOrders: { en: 'No orders yet.', sw: 'Hakuna oda bado.', lg: 'Tewali order okuuka kati.' },
+  receipt: { en: 'Receipt', sw: 'Risiti', lg: 'Risiiti' },
+  notifications: { en: 'Notifications', sw: 'Arifa', lg: 'Obubaka' },
+  privacy: { en: 'Privacy policy', sw: 'Sera ya faragha', lg: 'Enkola y’ebyama' },
+  deleteAcc: { en: 'Delete my account', sw: 'Futa akaunti yangu', lg: 'Ggyawo akawunti yange' },
   empty: { en: 'Your cart is empty.', sw: 'Kikapu chako ni tupu.', lg: 'Ekitebe kyo kikalu.' },
 };
 
