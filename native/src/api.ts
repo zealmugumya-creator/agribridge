@@ -209,3 +209,7 @@ export async function updateProduct(id: string, patch: { name?: string; price?: 
 }
 
 export const tpEarnings = () => call<any>('/api/transporter/earnings', {}, true);
+
+export const feeQuote = (items: { farmer_id?: string | null; amount: number }[], payment_method: string) =>
+  call<{ enabled: boolean; buyer_fee?: number; buyer_total?: number }>(
+    '/api/fees/quote', { method: 'POST', body: JSON.stringify({ items, payment_method }) }, true);

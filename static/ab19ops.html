@@ -362,7 +362,7 @@
   var SVC_STATUSES = ['pending','confirmed','completed','rejected','cancelled'];
   var editState = null; // {table, id, isNew}
   var FIN = { view:'overview', cache:{}, errors:{}, loading:false, report:{ from:'', to:'' } };
-  var FIN_VIEWS = [['overview','Overview'],['ledger','Ledger'],['transactions','Transactions'],['farmers','Farmer settlements'],['transporters','Transporter settlements'],['reconciliation','Reconciliation'],['recurring','Recurring'],['reports','Reports']];
+  var FIN_VIEWS = [['overview','Overview'],['ledger','Ledger'],['transactions','Transactions'],['farmers','Farmer settlements'],['transporters','Transporter settlements'],['reconciliation','Reconciliation'],['recurring','Recurring'],['reports','Reports'],['fees','Fees']];
 
   function h(s){return String(s==null?'':s).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
   function fmt(n){return 'UGX '+(Number(n)||0).toLocaleString('en-UG');}
@@ -682,7 +682,7 @@
     if(!FIN_VIEWS.some(function(v){return v[0]===view;})) view='overview';
     FIN.view=view; FIN.loading=true; FIN.errors[view]=null;
     renderFinance();
-    var paths={overview:'/api/mgmt-ab19/finance/overview',ledger:'/api/mgmt-ab19/finance/journals?limit=100',transactions:'/api/mgmt-ab19/finance/transactions',farmers:'/api/mgmt-ab19/finance/farmer-settlements',transporters:'/api/mgmt-ab19/finance/transporter-settlements',reconciliation:'/api/mgmt-ab19/finance/reconciliation',recurring:'/api/mgmt-ab19/finance/recurring',reports:'/api/mgmt-ab19/finance/reports'};
+    var paths={overview:'/api/mgmt-ab19/finance/overview',ledger:'/api/mgmt-ab19/finance/journals?limit=100',transactions:'/api/mgmt-ab19/finance/transactions',farmers:'/api/mgmt-ab19/finance/farmer-settlements',transporters:'/api/mgmt-ab19/finance/transporter-settlements',reconciliation:'/api/mgmt-ab19/finance/reconciliation',recurring:'/api/mgmt-ab19/finance/recurring',reports:'/api/mgmt-ab19/finance/reports',fees:'/api/mgmt-ab19/fees/overview'};
     var path=paths[view];
     if(view==='reports'){
       var q=[];
@@ -731,10 +731,124 @@
     else if(v==='reconciliation') html+=finReconciliation(d);
     else if(v==='recurring') html+=finRecurring(d);
     else if(v==='reports') html+=finReports(d);
+    else if(v==='fees') html+=finFees(d);
     if(d.warnings&&d.warnings.length){
       html+='<div class="fin-note">'+d.warnings.map(h).join('<br>')+'</div>';
     }
     setPanel(html);
+  }
+
+  // ── Fees: schedule, simulator, costs, change log ───────────────
+  var FEEDRAFT = null;
+  function feeBands(p, key){ return ((p&&p[key]&&p[key].bands)||[]).map(function(b){ return (b.pct)+'% from '+fmt(b.from); }).join(' · '); }
+  function feeAsk(msg){ var r = window.prompt(msg + '\n\nThis reason is saved permanently in the change log (min 8 characters).'); return (r||'').trim(); }
+  async function feePost(path, body, method){
+    try{ var d = await api(path, {method: method||'POST', body: JSON.stringify(body||{})}); return d; }
+    catch(e){ alert('Not done: '+(e&&e.message?e.message:'failed')); return null; }
+  }
+  async function feeToggle(on){
+    var r = feeAsk(on ? 'Switch the fee engine ON? New orders will carry the active schedule\'s fees.' : 'Switch the fee engine OFF? New orders go back to the old flat commission.');
+    if(r.length<8){ return; }
+    if(await feePost('/api/mgmt-ab19/fees/settings', {engine_enabled:on, reason:r})) loadFinance('fees');
+  }
+  function feeFormParams(){
+    function v(id){ return Number(document.getElementById(id).value); }
+    return {
+      seller_commission:{bands:[{from:0,pct:v('fs_p1')},{from:500000,pct:v('fs_p2')},{from:2000000,pct:v('fs_p3')}],max_ugx:v('fs_max')},
+      buyer_service_fee:{bands:[{from:0,pct:v('fb_pct')}],flat_ugx:v('fb_flat'),max_ugx:v('fb_max'),method_pct_delta:{card:v('fb_card'),cash:0}},
+      promotions:{new_seller_free_orders:v('fp_free'),new_seller_free_days:0}
+    };
+  }
+  async function feeSimulate(){
+    var out=document.getElementById('feeSimOut'); out.innerHTML='<div class="loading">Simulating…</div>';
+    try{
+      var d = await api('/api/mgmt-ab19/fees/simulate',{method:'POST',body:JSON.stringify({params:feeFormParams()})});
+      FEEDRAFT = feeFormParams();
+      out.innerHTML = feeSimHtml(d);
+    }catch(e){ out.innerHTML='<div class="fin-note"><strong class="fin-bad">'+h(e.message||'failed')+'</strong></div>'; }
+  }
+  function feeSimHtml(d){
+    if(d.ok===false) return '<div class="fin-note"><strong class="fin-bad">Refused:</strong><br>'+(d.problems||[]).map(h).join('<br>')+'</div>';
+    var c=d.change||{}, html='<div class="fin-note '+(c.allowed?'ok':'')+'"><strong>'+(c.allowed?'Allowed':'Refused')+' ('+h(c.kind)+').</strong> '+
+      (c.kind==='increase'?'Rise of '+c.step_pp+' percentage points; earliest start '+finDate(c.earliest_effective)+'. ':'')+(c.reasons||[]).map(h).join(' ')+'</div>';
+    var s=d.simulation;
+    if(s){
+      html+='<div class="fin-kpis">'+finKpi('Orders (last 60 days)',s.orders,'GMV '+finMoney(s.gmv))+finKpi('Revenue',finMoney(s.revenue),'Take '+s.take_pct+'% of order value')+
+        finKpi('Costs (est.)',finMoney(s.costs),'gateway + payout + SMS')+finKpi('Contribution',finMoney(s.contribution),finMoney(s.contribution_per_order)+' per order')+
+        finKpi('Farmers bear',s.seller_burden_pct+'%','buyers '+s.buyer_burden_pct+'%')+
+        finKpi('Break-even',(s.break_even_orders_per_month==null?'—':s.break_even_orders_per_month+' orders/mo'),'to cover '+finMoney(s.fixed_monthly_ugx)+' fixed costs')+'</div>';
+      if(s.orders_losing_money) html+='<div class="fin-note">'+s.orders_losing_money+' of these orders would lose money after costs (small orders).</div>';
+    } else html+='<div class="fin-note">No paid orders in the last 60 days to simulate on. The examples below use fixed amounts.</div>';
+    if(d.minimum_profitable_order) html+='<div class="fin-note">Orders below about <strong>'+fmt(d.minimum_profitable_order)+'</strong> lose money after payment costs. Consider a minimum order or weekly payouts.</div>';
+    return html+feeExamples(d.examples);
+  }
+  function feeExamples(ex){
+    if(!ex||!ex.length) return '';
+    return '<div class="tblwrap"><table class="fin-table"><thead><tr><th class="num">Order</th><th class="num">Farmer pays</th><th class="num">Buyer pays</th><th class="num">Take %</th><th class="num">Costs</th><th class="num">AgriBridge keeps</th></tr></thead><tbody>'+
+      ex.map(function(e){ return '<tr><td class="num">'+fmt(e.order_amount)+'</td><td class="num">'+fmt(e.seller_commission)+'</td><td class="num">'+fmt(e.buyer_fee)+'</td><td class="num">'+e.total_take_pct+'%</td><td class="num">'+fmt(e.costs)+'</td><td class="num"><strong>'+fmt(e.contribution)+'</strong></td></tr>'; }).join('')+'</tbody></table></div>';
+  }
+  async function feeSaveDraft(){
+    var name=(document.getElementById('fs_name').value||'').trim();
+    var r=feeAsk('Save this as a draft schedule called "'+name+'"?');
+    if(r.length<8) return;
+    var d=await feePost('/api/mgmt-ab19/fees/schedules',{name:name,params:feeFormParams(),reason:r});
+    if(d&&d.ok) loadFinance('fees');
+  }
+  async function feeActivate(id, name){
+    var r=feeAsk('Activate "'+name+'"? Existing orders keep the fee they were quoted. Increases start only after the notice period.');
+    if(r.length<8) return;
+    var d=await feePost('/api/mgmt-ab19/fees/schedules/'+id+'/activate',{reason:r});
+    if(d&&d.ok){ alert('Activated. Takes effect '+finDate(d.effective_from)+'.'); loadFinance('fees'); }
+  }
+  async function feeGateway(ch){
+    var cur = prompt('New collection % for '+ch+' (from your contract or provider statement):'); if(cur===null||cur==='') return;
+    var pay = prompt('Payout cost: flat UGX for payouts below the threshold (e.g. 1000):'); if(pay===null||pay==='') return;
+    var r=feeAsk('Update '+ch+' costs'); if(r.length<8) return;
+    if(await feePost('/api/mgmt-ab19/fees/gateway-costs/'+ch,{collect_pct:Number(cur),payout_flat:Number(pay),is_estimate:false,source_note:'set by admin',reason:r},'PUT')) loadFinance('fees');
+  }
+  async function feeAddCost(){
+    var n=prompt('Cost name (e.g. Render hosting):'); if(!n) return;
+    var a=prompt('Amount in UGX:'); if(!a) return;
+    var p=prompt('Period: monthly, annual or one_off','monthly')||'monthly';
+    if(await feePost('/api/mgmt-ab19/fees/costs',{name:n,amount_ugx:Number(a),period:p})) loadFinance('fees');
+  }
+  async function feeRetireCost(id){ if(!confirm('Stop counting this cost?')) return; if(await feePost('/api/mgmt-ab19/fees/costs/'+id,{}, 'DELETE')) loadFinance('fees'); }
+  async function feeProviderFee(){
+    var ref=prompt('Checkout reference the fee belongs to (e.g. AB-123):'); if(!ref) return;
+    var prov=prompt('Provider (mtn_momo, airtel_momo, flutterwave, pesapal):'); if(!prov) return;
+    var kind=prompt('Kind: collection or payout','collection'); if(!kind) return;
+    var amt=prompt('Fee amount in UGX (from the provider statement):'); if(!amt) return;
+    var d=await feePost('/api/mgmt-ab19/fees/provider-fee',{ref:ref,provider:prov,kind:kind,amount:amt});
+    if(d&&d.ok) alert('Recorded in the ledger: '+d.reference);
+  }
+  function finFees(d){
+    var st=d.settings||{}, cur=d.current, p=(cur&&cur.params)||d.default_params, dp=d.default_params||{};
+    var html='<div class="fin-kpis">'+
+      finKpi('Fee engine', st.engine_enabled?'<span class="fin-ok">ON</span>':'OFF', st.engine_enabled?'New orders carry fees':'Old flat commission applies')+
+      finKpi('Active schedule', cur?('v'+cur.version+' · '+h(cur.name)):'None', cur?('from '+finDate(cur.effective_from)):'Create and activate one')+
+      finKpi('Fixed costs / month', finMoney(d.fixed_monthly_ugx), 'from the costs list below')+
+      finKpi('Smallest order that pays for itself', d.minimum_profitable_order?fmt(d.minimum_profitable_order):'—', 'after payment + SMS costs')+'</div>';
+    html+='<div style="margin:10px 0"><button class="btn sm" onclick="feeToggle('+(!st.engine_enabled)+')">Switch engine '+(st.engine_enabled?'OFF':'ON')+'</button></div>';
+    html+='<div class="fin-note">Fees only apply to <strong>new</strong> orders and never change after an order is placed. Total fees on any order can never exceed <strong>'+((p.guardrails||{}).max_total_take_pct||12)+'%</strong>. Fee increases are limited in size, announced ahead, and logged below.</div>';
+    html+='<div class="fin-section">Active rules</div><div class="fin-note">Farmer commission: '+h(feeBands(p,'seller_commission'))+' (max '+fmt((p.seller_commission||{}).max_ugx||0)+' per order). Buyer fee: '+h(feeBands(p,'buyer_service_fee'))+' + '+fmt((p.buyer_service_fee||{}).flat_ugx||0)+'. New farmers: first '+((p.promotions||{}).new_seller_free_orders||0)+' orders free.</div>'+feeExamples(d.examples);
+    var sc=dp.seller_commission||{bands:[{},{},{}]}, bf=dp.buyer_service_fee||{bands:[{}]};
+    function inp(id,l,v){ return '<label class="fin-f"><span>'+l+'</span><input id="'+id+'" type="number" step="any" value="'+v+'" style="width:110px"></label>'; }
+    var pp=(cur&&cur.params)?cur.params:dp, s2=pp.seller_commission||sc, b2=pp.buyer_service_fee||bf;
+    html+='<div class="fin-section">Propose a new schedule</div><div class="fin-form">'+
+      '<label class="fin-f"><span>Name</span><input id="fs_name" value="Schedule '+((d.schedules||[]).length+1)+'" style="width:180px"></label>'+
+      inp('fs_p1','Farmer % up to 500k',(s2.bands[0]||{}).pct)+inp('fs_p2','% 500k–2M',(s2.bands[1]||{}).pct)+inp('fs_p3','% above 2M',(s2.bands[2]||{}).pct)+inp('fs_max','Farmer fee cap UGX',s2.max_ugx)+
+      inp('fb_pct','Buyer %',(b2.bands[0]||{}).pct)+inp('fb_flat','Buyer flat UGX',b2.flat_ugx)+inp('fb_max','Buyer cap UGX',b2.max_ugx)+inp('fb_card','Card extra %',((b2.method_pct_delta||{}).card)||0)+inp('fp_free','New farmer free orders',((pp.promotions||{}).new_seller_free_orders)||0)+
+      '</div><div style="margin:10px 0"><button class="btn sm" onclick="feeSimulate()">Simulate on last 60 days</button> <button class="btn sm" onclick="feeSaveDraft()">Save as draft</button></div><div id="feeSimOut"></div>';
+    var drafts=(d.schedules||[]);
+    html+='<div class="fin-section">Schedules</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>v</th><th>Name</th><th>Status</th><th>Effective</th><th>Reason</th><th></th></tr></thead><tbody>'+
+      drafts.map(function(r){ return '<tr><td>'+r.version+'</td><td>'+h(r.name)+'</td><td>'+finBadge(r.status)+'</td><td>'+finDate(r.effective_from)+'</td><td>'+h(r.reason||'')+'</td><td>'+(r.status==='draft'?'<button class="btn sm" onclick="feeActivate(\''+r.id+'\',\''+h(r.name).replace(/\'/g,'')+'\')">Activate</button>':'')+'</td></tr>'; }).join('')+'</tbody></table></div>';
+    html+='<div class="fin-section">What payments cost us</div><div class="fin-note">Rows marked estimate are guesses. Replace them with the rates in your contracts so the simulator tells the truth.</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Channel</th><th class="num">Collect %</th><th class="num">Payout %</th><th class="num">Payout flat</th><th>Source</th><th></th></tr></thead><tbody>'+
+      (d.gateway_costs||[]).map(function(g){ return '<tr><td>'+h(g.channel)+'</td><td class="num">'+g.collect_pct+'%</td><td class="num">'+g.payout_pct+'%</td><td class="num">'+fmt(g.payout_flat)+' (< '+fmt(g.payout_flat_below)+')</td><td>'+(g.is_estimate?'<span class="fin-bad">estimate</span>':'confirmed')+' '+h(g.source_note||'')+'</td><td><button class="btn sm" onclick="feeGateway(\''+h(g.channel)+'\')">Edit</button></td></tr>'; }).join('')+'</tbody></table></div>';
+    html+='<div class="fin-section">Fixed monthly costs</div><div style="margin-bottom:8px"><button class="btn sm" onclick="feeAddCost()">Add cost</button> <button class="btn sm" onclick="feeProviderFee()">Record a provider fee</button></div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Cost</th><th>Category</th><th class="num">Amount</th><th>Period</th><th></th></tr></thead><tbody>'+
+      (d.platform_costs||[]).filter(function(c){return c.active;}).map(function(c){ return '<tr><td>'+h(c.name)+'</td><td>'+h(c.category)+'</td><td class="num">'+fmt(c.amount_ugx)+'</td><td>'+h(c.period)+'</td><td><button class="btn sm" onclick="feeRetireCost(\''+c.id+'\')">Remove</button></td></tr>'; }).join('')+'</tbody></table></div>';
+    html+='<div class="fin-section">Change log (cannot be edited)</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Reason</th></tr></thead><tbody>'+
+      (d.events||[]).map(function(e){ return '<tr><td>'+finDate(e.at)+'</td><td>'+h(String(e.actor||'').slice(0,8))+'</td><td>'+h(e.action)+'</td><td>'+h(e.reason||'')+'</td></tr>'; }).join('')+'</tbody></table></div>';
+    return html;
   }
 
   function finOverview(d){

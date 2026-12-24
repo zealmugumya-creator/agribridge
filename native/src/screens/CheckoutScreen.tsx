@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
-import { createOrder, getProviders, startMomo } from '../api';
+import { createOrder, feeQuote, getProviders, startMomo } from '../api';
 import { useAuth } from '../auth';
 import { useCart } from '../cart';
 import { Button, ugx } from '../ui';
@@ -20,9 +20,20 @@ export default function CheckoutScreen({ navigation }: any) {
   const [phone, setPhone] = useState(''); // never pre-filled: the buyer types their own number
   const [prov, setProv] = useState<Record<string, boolean>>({});
   const [banks, setBanks] = useState<any[]>([]);
+  const [fee, setFee] = useState(0);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { getProviders().then((r) => { setProv(r.providers || {}); setBanks(Array.isArray(r.bank_accounts) ? r.bank_accounts : []); }).catch(() => {}); }, []);
+
+  useEffect(() => {
+    setFee(0);
+    if (method !== 'momo' && method !== 'airtel' && method !== 'card') return;
+    let live = true;
+    feeQuote(lines.map((l) => ({ farmer_id: l.farmerId ?? null, amount: l.price * l.qty })), method)
+      .then((q) => { if (live && q.enabled && q.buyer_fee) setFee(q.buyer_fee); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [method, lines]);
 
   const pay = async () => {
     if (address.trim().length < 5) return Alert.alert('Delivery address', 'Please enter where we should deliver.');
@@ -84,7 +95,8 @@ export default function CheckoutScreen({ navigation }: any) {
           <Text style={s.hint}>{t('pinHint')}</Text>
         </>
       )}
-      <Text style={s.total}>{t('total')} {ugx(total)}</Text>
+      {fee > 0 && <Text style={s.hint}>Includes {ugx(fee)} service fee</Text>}
+      <Text style={s.total}>{t('total')} {ugx(total + fee)}</Text>
       <Button title={method === 'cash' || method === 'bank' ? t('placeOrder') : t('payNow')} busy={busy} onPress={pay} />
     </ScrollView>
   );

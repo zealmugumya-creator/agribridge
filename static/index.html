@@ -5164,6 +5164,7 @@ AgriBridge service</div>
         <div style="margin-left:auto;text-align:right">
           <div style="font-size:0.72rem;color:var(--text2)">TOTAL</div>
           <div id="coTotalAmt2" style="font-weight:800;font-size:1.05rem;color:var(--green)"></div>
+          <div id="coFeeLine" style="font-size:0.72rem;color:var(--text2);margin-top:2px;display:none"></div>
         </div>
       </div>
 
@@ -7543,6 +7544,32 @@ function openCheckout() {
   syncPayMethods();
 }
 
+// Service fee shown before the buyer pays. The server decides the fee (and whether the
+// fee engine is on at all); this only displays what /api/fees/quote returns.
+var _abFeeSeq = 0;
+async function abShowServiceFee(method) {
+  const line = document.getElementById('coFeeLine');
+  const pill2 = document.getElementById('coTotalAmt2');
+  const pill = document.getElementById('coTotalAmt');
+  if (line) { line.style.display = 'none'; line.textContent = ''; }
+  if (pill2 && pill) pill2.textContent = pill.textContent;
+  if (!['momo','airtel','card','pesapal'].includes(method)) return;
+  const seq = ++_abFeeSeq;
+  try {
+    const tok = await refreshAuthToken();
+    if (!tok) return;
+    const items = basketItems.map(i => ({ farmer_id: i.sellerId || null, amount: i.price * i.qty }));
+    const r = await fetch(USSD_API + '/api/fees/quote', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok },
+      body: JSON.stringify({ items: items, payment_method: method })
+    });
+    const q = await r.json().catch(() => null);
+    if (seq !== _abFeeSeq || !q || !q.enabled || !(q.buyer_fee > 0)) return;
+    if (line) { line.textContent = 'includes UGX ' + Number(q.buyer_fee).toLocaleString() + ' service fee'; line.style.display = 'block'; }
+    if (pill2) pill2.textContent = 'UGX ' + Number(q.buyer_total).toLocaleString();
+  } catch (e) { /* the quote is informational; payment itself is priced by the server */ }
+}
+
 // User taps a method button on Panel A → slide to Panel B
 function coPickMethod(method) {
   selectedPayMethod = method;
@@ -7595,6 +7622,7 @@ function coPickMethod(method) {
   const pill2 = document.getElementById('coTotalAmt2');
   const pill  = document.getElementById('coTotalAmt');
   if (pill2 && pill) pill2.textContent = pill.textContent;
+  abShowServiceFee(method);
   // Also keep bank rendering updated
   renderBankOptions(window._payBankAccounts || []);
   // Switch panels
