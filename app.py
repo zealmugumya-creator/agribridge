@@ -35,7 +35,7 @@ try:  # cryptography >= 43 keeps TripleDES in `decrepit`; older releases in `pri
 except ImportError:  # pragma: no cover - depends on the pinned cryptography version
     from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES as _TripleDES
 
-from services import business, fee_service, fees, finance, ledger, monitoring
+from services import business, distribution, fee_service, fees, finance, finance_reports, ledger, monitoring
 
 # ── AgriBridge service modules (isolated integrations, Phase 10) ──────────────
 from services.account import AccountService
@@ -2406,6 +2406,99 @@ def admin_fees_provider_fee():
         return jsonify({'error': res.get('error') or 'Could not post'}), 409
     _admin_audit('fees.provider_fee', {'ref': ref, 'kind': data.get('kind'), 'amount': str(data.get('amount'))})
     return jsonify({'ok': True, 'reference': res.get('reference')})
+
+
+@app.route('/api/mgmt-ab19/finance/distribution/preview', methods=['GET'])
+@rate_limit(max_req=60, window=60)
+def admin_distribution_preview():
+    """Read-only: who would pay and receive what, and is it profitable, for one order."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    try:
+        amount = int(request.args.get('amount', 0))
+        transport = int(request.args.get('transport', 0))
+    except ValueError:
+        return jsonify({'error': 'amount and transport must be whole numbers'}), 400
+    if amount <= 0 or amount > 500_000_000 or transport < 0 or transport > 50_000_000:
+        return jsonify({'error': 'amount out of range'}), 400
+    method = str(request.args.get('method', 'momo')).lower()
+    schedule = fee_service.get_current_schedule(SUPA)
+    params = fees.merge_with_defaults(schedule['params'] if schedule else None)
+    gateways, variable, _fixed = _fee_context()
+    plan = distribution.plan_order(params, amount, payment_method=method, transport_fee=transport,
+                                   gateways=gateways, variable=variable)
+    return jsonify({'ok': True, 'schedule_version': (schedule or {}).get('version'),
+                    'using_defaults': schedule is None, 'plan': plan.as_dict(),
+                    'conservation_problems': distribution.conservation_check(plan)})
+
+
+@app.route('/api/mgmt-ab19/finance/distribution/report', methods=['GET'])
+@rate_limit(max_req=20, window=60)
+def admin_distribution_report():
+    """Daily, weekly or monthly financial report built only from ledger journals."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    gran = request.args.get('granularity', 'day')
+    if gran not in ('day', 'week', 'month'):
+        return jsonify({'error': 'granularity must be day, week or month'}), 400
+    try:
+        days = max(1, min(400, int(request.args.get('days', 31))))
+    except ValueError:
+        days = 31
+    start = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+    journals = SUPA.select('ledger_journals', {'select': 'id,reference,kind,payment_ref,metadata,posted_at',
+                                               'order': 'posted_at.asc'}, limit=20000)
+    ids = [j['id'] for j in journals or []]
+    lines_by = {}
+    for i in range(0, len(ids), 200):
+        chunk = ids[i:i + 200]
+        for l in SUPA.select('ledger_lines', {'journal_id': 'in.(' + ','.join(chunk) + ')',
+                                              'select': 'journal_id,account_code,side,amount'}, limit=20000) or []:
+            lines_by.setdefault(l['journal_id'], []).append(
+                {'account': l['account_code'], 'side': l['side'], 'amount': l['amount']})
+    shaped = []
+    for j in journals or []:
+        try:
+            at = datetime.datetime.fromisoformat(str(j['posted_at']).replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        shaped.append({'reference': j['reference'], 'kind': j['kind'], 'posted_at': at,
+                       'payment_ref': j.get('payment_ref'), 'metadata': j.get('metadata') or {},
+                       'lines': lines_by.get(j['id'], [])})
+    rows = [r for r in finance_reports.series(shaped, gran) if r['end'] >= start.isoformat()]
+    total = finance_reports.period_report(shaped, start, datetime.datetime.now(datetime.timezone.utc))
+    return jsonify({'ok': True, 'granularity': gran, 'days': days, 'total': total, 'periods': rows,
+                    'note': 'Reserves are restricted balances and are excluded from net profit.'})
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/plan', methods=['GET'])
+@rate_limit(max_req=30, window=60)
+def admin_settlement_plan():
+    """Read-only: what the settlement schedule WOULD pay on its next run. Moves no money."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    schedule = fee_service.get_current_schedule(SUPA)
+    params = fees.merge_with_defaults(schedule['params'] if schedule else None)
+    pays, perr = _fin_read('payouts', _FIN_PAYOUT_SELECT, {'status': 'eq.pending'}, limit=2000)
+    if perr:
+        return jsonify({'error': 'Could not read payouts', 'code': 'payouts_read_failed'}), 502
+    now = datetime.datetime.now(datetime.timezone.utc)
+    obligations = []
+    for r in pays or []:
+        try:
+            when = datetime.datetime.fromisoformat(str(r.get('created_at')).replace('Z', '+00:00'))
+        except ValueError:
+            when = now
+        obligations.append({'payee_type': 'farmer', 'payee_id': r.get('farmer_id'), 'source_id': r.get('id'),
+                            'net_amount': r.get('net_amount'), 'status': 'pending',
+                            'delivered_at': when, 'approved': True})
+    plan = distribution.plan_settlements(params, obligations, now=now, run_due=True)
+    return jsonify({'ok': True, 'settlement': params.get('settlement'), 'would_pay': plan['batches'],
+                    'held_back': plan['skipped'], 'next_run': plan['next_run'],
+                    'note': 'Preview only. Approvals are not applied here; no payout is started.'})
 
 
 @app.route('/api/mgmt-ab19/fees/report', methods=['GET'])

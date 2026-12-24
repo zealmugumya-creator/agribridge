@@ -68,6 +68,33 @@ DEFAULT_PARAMS: dict[str, Any] = {
     # pay (the buyer's delivery price does NOT go up). It funds support, insurance
     # and dispute handling for deliveries.
     "delivery_margin": {"pct": 8.0, "max_ugx": 8_000},
+    # Reserves are carved out of fee income into separate restricted balances. They are
+    # NOT profit and never appear in the profit figure (see services/distribution.py).
+    "reserves": {
+        "refund_pct": 2.0,             # % of commission + buyer fee, held for refunds
+        "dispute_pct": 1.0,            # % of commission + buyer fee, held for disputes
+        "logistics_pct_of_levy": 50.0,  # % of the transporter levy, held for delivery incidents
+    },
+    # How and when money is paid out. Scheduled batches cost one transfer fee, not many.
+    "settlement": {
+        "mode": "scheduled",           # per_order | scheduled
+        "frequency": "weekly",         # daily | weekly | monthly (scheduled mode)
+        "weekday": 4,                  # 0=Mon .. 6=Sun (weekly)
+        "month_day": 1,                # 1..28 (monthly)
+        "hold_days": 1,                # days after delivery before money is released
+        "min_payout_ugx": 5_000,       # smaller balances wait for the next run
+        "approval_required": True,     # an admin must approve before money moves
+        "auto_initiate": False,        # start eligible payouts without a click (needs approval off or pre-approved)
+    },
+    # Protect against orders that cost more to process than they earn, without raising
+    # normal fees. All off (0) by default.
+    "cost_recovery": {
+        "min_order_ugx": 0,            # 0 = no minimum order
+        "small_order_threshold_ugx": 0,  # orders below this carry the small-order fee
+        "small_order_fee_ugx": 0,      # lifts the buyer fee up to this on small orders (still under the ceiling)
+        "loss_policy": "flag",         # allow | flag | block  (what to do with projected-loss orders)
+        "min_margin_ugx": 0,           # projected profit below this counts as low margin
+    },
     "promotions": {
         # A new farmer sells their first N orders with no commission.
         "new_seller_free_orders": 3,
@@ -208,6 +235,11 @@ def quote(params: dict, order_amount, *, payment_method: str = "momo",
     if bcap > ZERO and buyer > bcap:
         buyer = whole(bcap)
         q.capped.append("buyer_fee")
+    cr = p.get("cost_recovery") or {}
+    sm_thr, sm_fee = D(cr.get("small_order_threshold_ugx"), 0), D(cr.get("small_order_fee_ugx"), 0)
+    if sm_thr > ZERO and amount < sm_thr and buyer < sm_fee:
+        buyer = whole(sm_fee)
+        q.waived.append("small_order_fee_applied")   # informational: the buyer fee was lifted
 
     # --- combined ceiling: cut buyer's fee first, then seller's ------------
     ceiling = whole(amount * D((p.get("guardrails") or {}).get("max_total_take_pct"), 100) / HUNDRED)
@@ -313,6 +345,7 @@ def validate_schedule(params: dict) -> list[str]:
                         problems.append(f"{key}.{fld} cannot be negative")
                 except FeeError:
                     problems.append(f"{key}.{fld} is not a number")
+    problems.extend(validate_distribution(params))
     try:
         # Worst case on a small order: the engine's ceiling must hold.
         for amt in (1_000, 5_000, 20_000):
@@ -323,6 +356,44 @@ def validate_schedule(params: dict) -> list[str]:
     except FeeError as exc:
         problems.append(str(exc))
     return problems
+
+
+def validate_distribution(params: dict) -> list[str]:
+    """Checks for the reserves, settlement and cost-recovery groups."""
+    out: list[str] = []
+
+    def num(group, key, lo, hi, label):
+        try:
+            v = D((params.get(group) or {}).get(key), 0)
+        except FeeError:
+            out.append(f"{group}.{key} is not a number")
+            return None
+        if not (Decimal(lo) <= v <= Decimal(hi)):
+            out.append(f"{label} must be between {lo} and {hi}")
+        return v
+
+    r1 = num("reserves", "refund_pct", 0, 20, "refund reserve %")
+    r2 = num("reserves", "dispute_pct", 0, 20, "dispute reserve %")
+    num("reserves", "logistics_pct_of_levy", 0, 100, "logistics reserve % of levy")
+    if r1 is not None and r2 is not None and r1 + r2 > Decimal(30):
+        out.append("refund and dispute reserves together cannot take more than 30% of fee income")
+    st = params.get("settlement") or {}
+    if str(st.get("mode", "scheduled")) not in ("per_order", "scheduled"):
+        out.append("settlement.mode must be per_order or scheduled")
+    if str(st.get("frequency", "weekly")) not in ("daily", "weekly", "monthly"):
+        out.append("settlement.frequency must be daily, weekly or monthly")
+    num("settlement", "weekday", 0, 6, "settlement weekday")
+    num("settlement", "month_day", 1, 28, "settlement month day")
+    num("settlement", "hold_days", 0, 30, "hold days")
+    num("settlement", "min_payout_ugx", 0, 1_000_000, "minimum payout")
+    cr = params.get("cost_recovery") or {}
+    if str(cr.get("loss_policy", "flag")) not in ("allow", "flag", "block"):
+        out.append("cost_recovery.loss_policy must be allow, flag or block")
+    num("cost_recovery", "min_order_ugx", 0, 1_000_000, "minimum order")
+    num("cost_recovery", "small_order_threshold_ugx", 0, 1_000_000, "small-order threshold")
+    num("cost_recovery", "small_order_fee_ugx", 0, 5_000, "small-order fee")
+    num("cost_recovery", "min_margin_ugx", 0, 100_000, "minimum margin")
+    return out
 
 
 # ── change control ───────────────────────────────────────────────────────────

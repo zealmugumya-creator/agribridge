@@ -757,6 +757,9 @@
       seller_commission:{bands:[{from:0,pct:v('fs_p1')},{from:500000,pct:v('fs_p2')},{from:2000000,pct:v('fs_p3')}],max_ugx:v('fs_max')},
       buyer_service_fee:{bands:[{from:0,pct:v('fb_pct')}],flat_ugx:v('fb_flat'),max_ugx:v('fb_max'),method_pct_delta:{card:v('fb_card'),cash:0}},
       delivery_margin:{pct:v('fl_pct'),max_ugx:v('fl_max')},
+      reserves:{refund_pct:v('fr_ref'),dispute_pct:v('fr_dis'),logistics_pct_of_levy:v('fr_log')},
+      settlement:{mode:document.getElementById('fx_mode').value,frequency:document.getElementById('fx_freq').value,weekday:v('fx_wd'),month_day:v('fx_md'),hold_days:v('fx_hold'),min_payout_ugx:v('fx_min'),approval_required:document.getElementById('fx_appr').value==='1',auto_initiate:document.getElementById('fx_auto').value==='1'},
+      cost_recovery:{min_order_ugx:v('fc_min'),small_order_threshold_ugx:v('fc_thr'),small_order_fee_ugx:v('fc_fee'),loss_policy:document.getElementById('fc_pol').value,min_margin_ugx:v('fc_mar')},
       promotions:{new_seller_free_orders:v('fp_free'),new_seller_free_days:0}
     };
   }
@@ -822,6 +825,36 @@
     var d=await feePost('/api/mgmt-ab19/fees/provider-fee',{ref:ref,provider:prov,kind:kind,amount:amt});
     if(d&&d.ok) alert('Recorded in the ledger: '+d.reference);
   }
+  async function feePreview(){
+    var out=document.getElementById('feePvOut'); out.innerHTML='<div class="loading">Working…</div>';
+    try{
+      var q='amount='+encodeURIComponent(document.getElementById('pv_amt').value)+'&transport='+encodeURIComponent(document.getElementById('pv_tr').value)+'&method='+encodeURIComponent(document.getElementById('pv_m').value);
+      var d=await api('/api/mgmt-ab19/finance/distribution/preview?'+q); var p=d.plan, e=p.expenses, r=p.reserves;
+      out.innerHTML='<div class="fin-note '+(p.verdict==='ok'?'ok':'')+'"><strong>'+(p.verdict==='ok'?'Profitable':p.verdict==='low_margin'?'Low margin':'Projected loss')+'</strong>'+(p.reasons.length?' · '+p.reasons.map(h).join(' · '):'')+(d.using_defaults?' · using default rules (no schedule active)':'')+'</div>'+
+      '<div class="tblwrap"><table class="fin-table"><tbody>'+
+      [['Buyer pays (exactly)',p.buyer_total],['  order',p.order_amount],['  service fee',p.buyer_fee],['  transport',p.transport_fee],
+       ['Farmer receives',p.farmer_net],['  commission kept',p.farmer_commission],['Transporter receives',p.transporter_net],['  logistics levy kept',p.transporter_levy],
+       ['AgriBridge income',p.income],['  set aside: refund reserve',r.refund],['  set aside: dispute reserve',r.dispute],['  set aside: logistics reserve',r.logistics],
+       ['Costs: collection (est.)',e.collection],['Costs: payouts (est.)',e.farmer_payout+e.transporter_payout],['Costs: SMS',e.sms],
+       ['Profit before reserves',p.profit_before_reserves],['Profit after reserves',p.profit]].map(function(x){return '<tr><td>'+h(x[0])+'</td><td class="num">'+fmt(x[1])+'</td></tr>';}).join('')+'</tbody></table></div>';
+    }catch(e){ out.innerHTML='<div class="fin-note"><strong class="fin-bad">'+h(e.message||'failed')+'</strong></div>'; }
+  }
+  async function feeReport(g){
+    var out=document.getElementById('feePvOut'); out.innerHTML='<div class="loading">Building report…</div>';
+    try{
+      var d=await api('/api/mgmt-ab19/finance/distribution/report?granularity='+g+'&days='+(g==='month'?365:g==='week'?120:31)); var t=d.total;
+      out.innerHTML='<div class="fin-kpis">'+finKpi('Transaction value',fmt(t.transaction_value),t.receipts+' receipts')+finKpi('Gross revenue',fmt(t.gross_revenue),'before reserves')+finKpi('Reserves set aside',fmt(t.reserves_set_aside),'not profit')+finKpi('Direct expenses',fmt(t.direct_expenses),'provider fees, refund losses')+finKpi('Net profit',fmt(t.net_profit),'after reserves and expenses')+finKpi('Refunds paid',fmt(t.refunds_paid),t.refund_count+' refunds')+finKpi('We owe (liabilities)',fmt(t.liabilities_total),'farmers, drivers, buyers')+finKpi('Reserves held',fmt(t.reserves_total),'restricted')+'</div>'+
+      '<div class="tblwrap"><table class="fin-table"><thead><tr><th>Period</th><th class="num">Value</th><th class="num">Gross revenue</th><th class="num">Reserves</th><th class="num">Expenses</th><th class="num">Net profit</th><th class="num">Refunds</th></tr></thead><tbody>'+(d.periods||[]).map(function(r){return '<tr><td>'+finDate(r.start)+'</td><td class="num">'+fmt(r.transaction_value)+'</td><td class="num">'+fmt(r.gross_revenue)+'</td><td class="num">'+fmt(r.reserves_set_aside)+'</td><td class="num">'+fmt(r.direct_expenses)+'</td><td class="num"><strong>'+fmt(r.net_profit)+'</strong></td><td class="num">'+fmt(r.refunds_paid)+'</td></tr>';}).join('')+'</tbody></table></div><div class="fin-note">'+h(d.note)+'</div>';
+    }catch(e){ out.innerHTML='<div class="fin-note"><strong class="fin-bad">'+h(e.message||'failed')+'</strong></div>'; }
+  }
+  async function feeSettlementPlan(){
+    var out=document.getElementById('feePvOut'); out.innerHTML='<div class="loading">Working…</div>';
+    try{
+      var d=await api('/api/mgmt-ab19/finance/settlement/plan');
+      out.innerHTML='<div class="fin-note">Next scheduled run: <strong>'+finDate(d.next_run)+'</strong>. '+h(d.note)+'</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Payee</th><th>Type</th><th class="num">Payouts</th><th class="num">One transfer of</th></tr></thead><tbody>'+(d.would_pay||[]).map(function(b){return '<tr><td>'+h(String(b.payee_id).slice(0,8))+'</td><td>'+h(b.payee_type)+'</td><td class="num">'+b.count+'</td><td class="num">'+fmt(b.total)+'</td></tr>';}).join('')+'</tbody></table></div><div class="fin-note">Held back: '+(d.held_back||[]).length+' (below minimum, inside hold period, or already handled).</div>';
+    }catch(e){ out.innerHTML='<div class="fin-note"><strong class="fin-bad">'+h(e.message||'failed')+'</strong></div>'; }
+  }
+
   function finFees(d){
     var st=d.settings||{}, cur=d.current, p=(cur&&cur.params)||d.default_params, dp=d.default_params||{};
     var html='<div class="fin-kpis">'+
@@ -833,12 +866,19 @@
     html+='<div class="fin-note">Fees only apply to <strong>new</strong> orders and never change after an order is placed. Total fees on any order can never exceed <strong>'+((p.guardrails||{}).max_total_take_pct||12)+'%</strong>. Fee increases are limited in size, announced ahead, and logged below.</div>';
     html+='<div class="fin-section">Active rules</div><div class="fin-note">Farmer commission: '+h(feeBands(p,'seller_commission'))+' (max '+fmt((p.seller_commission||{}).max_ugx||0)+' per order). Buyer fee: '+h(feeBands(p,'buyer_service_fee'))+' + '+fmt((p.buyer_service_fee||{}).flat_ugx||0)+'. New farmers: first '+((p.promotions||{}).new_seller_free_orders||0)+' orders free. Logistics levy: '+((p.delivery_margin||{}).pct||0)+'% of the transport fee, kept from the driver (buyers pay no extra), max '+fmt((p.delivery_margin||{}).max_ugx||0)+'.</div>'+feeExamples(d.examples);
     var sc=dp.seller_commission||{bands:[{},{},{}]}, bf=dp.buyer_service_fee||{bands:[{}]};
+    function sel(id,l,opts,cur){ return '<label class="fin-f"><span>'+l+'</span><select id="'+id+'">'+opts.map(function(o){return '<option value="'+o+'"'+(String(o)===String(cur)?' selected':'')+'>'+o+'</option>';}).join('')+'</select></label>'; }
     function inp(id,l,v){ return '<label class="fin-f"><span>'+l+'</span><input id="'+id+'" type="number" step="any" value="'+v+'" style="width:110px"></label>'; }
     var pp=(cur&&cur.params)?cur.params:dp, s2=pp.seller_commission||sc, b2=pp.buyer_service_fee||bf;
     html+='<div class="fin-section">Propose a new schedule</div><div class="fin-form">'+
       '<label class="fin-f"><span>Name</span><input id="fs_name" value="Schedule '+((d.schedules||[]).length+1)+'" style="width:180px"></label>'+
       inp('fs_p1','Farmer % up to 500k',(s2.bands[0]||{}).pct)+inp('fs_p2','% 500k–2M',(s2.bands[1]||{}).pct)+inp('fs_p3','% above 2M',(s2.bands[2]||{}).pct)+inp('fs_max','Farmer fee cap UGX',s2.max_ugx)+
       inp('fb_pct','Buyer %',(b2.bands[0]||{}).pct)+inp('fb_flat','Buyer flat UGX',b2.flat_ugx)+inp('fb_max','Buyer cap UGX',b2.max_ugx)+inp('fb_card','Card extra %',((b2.method_pct_delta||{}).card)||0)+inp('fp_free','New farmer free orders',((pp.promotions||{}).new_seller_free_orders)||0)+inp('fl_pct','Logistics levy % of transport fee (from driver)',((pp.delivery_margin||{}).pct)||0)+inp('fl_max','Levy cap UGX',((pp.delivery_margin||{}).max_ugx)||0)+
+      inp('fr_ref','Refund reserve % of fee income',(pp.reserves||{}).refund_pct)+inp('fr_dis','Dispute reserve %',(pp.reserves||{}).dispute_pct)+inp('fr_log','Logistics reserve % of levy',(pp.reserves||{}).logistics_pct_of_levy)+
+      sel('fx_mode','Payout mode',['scheduled','per_order'],(pp.settlement||{}).mode)+sel('fx_freq','Frequency',['daily','weekly','monthly'],(pp.settlement||{}).frequency)+
+      inp('fx_wd','Weekday (0=Mon)',(pp.settlement||{}).weekday)+inp('fx_md','Month day',(pp.settlement||{}).month_day)+inp('fx_hold','Hold days after delivery',(pp.settlement||{}).hold_days)+inp('fx_min','Minimum payout UGX',(pp.settlement||{}).min_payout_ugx)+
+      sel('fx_appr','Admin approval required',['1','0'],(pp.settlement||{}).approval_required?'1':'0')+sel('fx_auto','Auto-start approved payouts',['0','1'],(pp.settlement||{}).auto_initiate?'1':'0')+
+      inp('fc_min','Minimum order UGX (0 = none)',(pp.cost_recovery||{}).min_order_ugx)+inp('fc_thr','Small-order threshold UGX',(pp.cost_recovery||{}).small_order_threshold_ugx)+inp('fc_fee','Small-order fee UGX',(pp.cost_recovery||{}).small_order_fee_ugx)+inp('fc_mar','Low-margin below UGX',(pp.cost_recovery||{}).min_margin_ugx)+
+      sel('fc_pol','Projected-loss orders',['flag','allow','block'],(pp.cost_recovery||{}).loss_policy)+
       '</div><div style="margin:10px 0"><button class="btn sm" onclick="feeSimulate()">Simulate on last 60 days</button> <button class="btn sm" onclick="feeSaveDraft()">Save as draft</button></div><div id="feeSimOut"></div>';
     var drafts=(d.schedules||[]);
     html+='<div class="fin-section">Schedules</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>v</th><th>Name</th><th>Status</th><th>Effective</th><th>Reason</th><th></th></tr></thead><tbody>'+
@@ -847,6 +887,7 @@
       (d.gateway_costs||[]).map(function(g){ return '<tr><td>'+h(g.channel)+'</td><td class="num">'+g.collect_pct+'%</td><td class="num">'+g.payout_pct+'%</td><td class="num">'+fmt(g.payout_flat)+' (< '+fmt(g.payout_flat_below)+')</td><td>'+(g.is_estimate?'<span class="fin-bad">estimate</span>':'confirmed')+' '+h(g.source_note||'')+'</td><td><button class="btn sm" onclick="feeGateway(\''+h(g.channel)+'\')">Edit</button></td></tr>'; }).join('')+'</tbody></table></div>';
     html+='<div class="fin-section">Fixed monthly costs</div><div style="margin-bottom:8px"><button class="btn sm" onclick="feeAddCost()">Add cost</button> <button class="btn sm" onclick="feeProviderFee()">Record a provider fee</button></div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Cost</th><th>Category</th><th class="num">Amount</th><th>Period</th><th></th></tr></thead><tbody>'+
       (d.platform_costs||[]).filter(function(c){return c.active;}).map(function(c){ return '<tr><td>'+h(c.name)+'</td><td>'+h(c.category)+'</td><td class="num">'+fmt(c.amount_ugx)+'</td><td>'+h(c.period)+'</td><td><button class="btn sm" onclick="feeRetireCost(\''+c.id+'\')">Remove</button></td></tr>'; }).join('')+'</tbody></table></div>';
+    html+='<div class="fin-section">Money flow for one order (preview, moves no money)</div><div class="fin-form"><label class="fin-f"><span>Order UGX</span><input id="pv_amt" type="number" value="200000" style="width:110px"></label><label class="fin-f"><span>Transport UGX</span><input id="pv_tr" type="number" value="20000" style="width:110px"></label><label class="fin-f"><span>Method</span><select id="pv_m"><option>momo</option><option>airtel</option><option>card</option><option>bank</option><option>cash</option></select></label></div><div style="margin:8px 0"><button class="btn sm" onclick="feePreview()">Preview</button> <button class="btn sm" onclick="feeReport(\'day\')">Daily report</button> <button class="btn sm" onclick="feeReport(\'week\')">Weekly</button> <button class="btn sm" onclick="feeReport(\'month\')">Monthly</button> <button class="btn sm" onclick="feeSettlementPlan()">Next settlement run</button></div><div id="feePvOut"></div>';
     html+='<div class="fin-section">Change log (cannot be edited)</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Reason</th></tr></thead><tbody>'+
       (d.events||[]).map(function(e){ return '<tr><td>'+finDate(e.at)+'</td><td>'+h(String(e.actor||'').slice(0,8))+'</td><td>'+h(e.action)+'</td><td>'+h(e.reason||'')+'</td></tr>'; }).join('')+'</tbody></table></div>';
     return html;
