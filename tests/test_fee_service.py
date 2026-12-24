@@ -60,11 +60,11 @@ def test_snapshot_checkout_spreads_one_buyer_fee_over_lines():
     res = fee_service.snapshot_checkout(db, "AB-1", "momo")
     assert res["ok"] and res["rows"] == 2
     snaps = db.tables["fee_snapshots"]
-    # one checkout of 150,000: 2% + 300 flat = 3,300, charged once
-    assert res["buyer_fee"] == 3_300 and sum(s["buyer_fee"] for s in snaps) == 3_300
+    # one checkout of 150,000: 1.5% + 300 flat = 2,550, charged once
+    assert res["buyer_fee"] == 2_550 and sum(s["buyer_fee"] for s in snaps) == 2_550
     # f1/f2 are new sellers (no history): promotion waives commission
     assert all(s["seller_commission"] == 0 for s in snaps)
-    assert fee_service.snapshot_buyer_fee_total(db, "AB-1") == Decimal(3_300)
+    assert fee_service.snapshot_buyer_fee_total(db, "AB-1") == Decimal(2_550)
 
 
 def test_snapshot_is_idempotent():
@@ -84,7 +84,7 @@ def test_cash_and_bank_orders_carry_no_buyer_fee():
 def test_public_quote_hides_seller_commission():
     db = FakeDB()
     q = fee_service.public_quote(db, [{"farmer_id": "f1", "amount": 200000}], "momo")
-    assert q["buyer_fee"] == 4_300 and q["buyer_total"] == 204_300
+    assert q["buyer_fee"] == 3_300 and q["buyer_total"] == 203_300
     assert "seller_commission" not in q and "rows" not in q
 
 
@@ -128,10 +128,10 @@ def test_checkout_amount_includes_buyer_fee(monkeypatch):
     monkeypatch.setattr(app_mod, "SUPA", db)
     monkeypatch.setattr(app_mod, "supa_get", lambda t, f=None, limit=100: _orders())
     amount, err = app_mod._checkout_amount("u1", "AB-1", 150000)
-    assert err is None and amount == 153_300
+    assert err is None and amount == 152_550
     # a client asking for less than owed is raised to the server's figure
     amount, _ = app_mod._checkout_amount("u1", "AB-1", 1)
-    assert amount == 153_300
+    assert amount == 152_550
 
 
 def test_checkout_amount_unchanged_when_engine_off(monkeypatch):

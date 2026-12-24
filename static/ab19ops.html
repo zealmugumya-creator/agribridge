@@ -756,6 +756,7 @@
     return {
       seller_commission:{bands:[{from:0,pct:v('fs_p1')},{from:500000,pct:v('fs_p2')},{from:2000000,pct:v('fs_p3')}],max_ugx:v('fs_max')},
       buyer_service_fee:{bands:[{from:0,pct:v('fb_pct')}],flat_ugx:v('fb_flat'),max_ugx:v('fb_max'),method_pct_delta:{card:v('fb_card'),cash:0}},
+      delivery_margin:{pct:v('fl_pct'),max_ugx:v('fl_max')},
       promotions:{new_seller_free_orders:v('fp_free'),new_seller_free_days:0}
     };
   }
@@ -830,14 +831,14 @@
       finKpi('Smallest order that pays for itself', d.minimum_profitable_order?fmt(d.minimum_profitable_order):'—', 'after payment + SMS costs')+'</div>';
     html+='<div style="margin:10px 0"><button class="btn sm" onclick="feeToggle('+(!st.engine_enabled)+')">Switch engine '+(st.engine_enabled?'OFF':'ON')+'</button></div>';
     html+='<div class="fin-note">Fees only apply to <strong>new</strong> orders and never change after an order is placed. Total fees on any order can never exceed <strong>'+((p.guardrails||{}).max_total_take_pct||12)+'%</strong>. Fee increases are limited in size, announced ahead, and logged below.</div>';
-    html+='<div class="fin-section">Active rules</div><div class="fin-note">Farmer commission: '+h(feeBands(p,'seller_commission'))+' (max '+fmt((p.seller_commission||{}).max_ugx||0)+' per order). Buyer fee: '+h(feeBands(p,'buyer_service_fee'))+' + '+fmt((p.buyer_service_fee||{}).flat_ugx||0)+'. New farmers: first '+((p.promotions||{}).new_seller_free_orders||0)+' orders free.</div>'+feeExamples(d.examples);
+    html+='<div class="fin-section">Active rules</div><div class="fin-note">Farmer commission: '+h(feeBands(p,'seller_commission'))+' (max '+fmt((p.seller_commission||{}).max_ugx||0)+' per order). Buyer fee: '+h(feeBands(p,'buyer_service_fee'))+' + '+fmt((p.buyer_service_fee||{}).flat_ugx||0)+'. New farmers: first '+((p.promotions||{}).new_seller_free_orders||0)+' orders free. Logistics levy: '+((p.delivery_margin||{}).pct||0)+'% of the transport fee, kept from the driver (buyers pay no extra), max '+fmt((p.delivery_margin||{}).max_ugx||0)+'.</div>'+feeExamples(d.examples);
     var sc=dp.seller_commission||{bands:[{},{},{}]}, bf=dp.buyer_service_fee||{bands:[{}]};
     function inp(id,l,v){ return '<label class="fin-f"><span>'+l+'</span><input id="'+id+'" type="number" step="any" value="'+v+'" style="width:110px"></label>'; }
     var pp=(cur&&cur.params)?cur.params:dp, s2=pp.seller_commission||sc, b2=pp.buyer_service_fee||bf;
     html+='<div class="fin-section">Propose a new schedule</div><div class="fin-form">'+
       '<label class="fin-f"><span>Name</span><input id="fs_name" value="Schedule '+((d.schedules||[]).length+1)+'" style="width:180px"></label>'+
       inp('fs_p1','Farmer % up to 500k',(s2.bands[0]||{}).pct)+inp('fs_p2','% 500k–2M',(s2.bands[1]||{}).pct)+inp('fs_p3','% above 2M',(s2.bands[2]||{}).pct)+inp('fs_max','Farmer fee cap UGX',s2.max_ugx)+
-      inp('fb_pct','Buyer %',(b2.bands[0]||{}).pct)+inp('fb_flat','Buyer flat UGX',b2.flat_ugx)+inp('fb_max','Buyer cap UGX',b2.max_ugx)+inp('fb_card','Card extra %',((b2.method_pct_delta||{}).card)||0)+inp('fp_free','New farmer free orders',((pp.promotions||{}).new_seller_free_orders)||0)+
+      inp('fb_pct','Buyer %',(b2.bands[0]||{}).pct)+inp('fb_flat','Buyer flat UGX',b2.flat_ugx)+inp('fb_max','Buyer cap UGX',b2.max_ugx)+inp('fb_card','Card extra %',((b2.method_pct_delta||{}).card)||0)+inp('fp_free','New farmer free orders',((pp.promotions||{}).new_seller_free_orders)||0)+inp('fl_pct','Logistics levy % of transport fee (from driver)',((pp.delivery_margin||{}).pct)||0)+inp('fl_max','Levy cap UGX',((pp.delivery_margin||{}).max_ugx)||0)+
       '</div><div style="margin:10px 0"><button class="btn sm" onclick="feeSimulate()">Simulate on last 60 days</button> <button class="btn sm" onclick="feeSaveDraft()">Save as draft</button></div><div id="feeSimOut"></div>';
     var drafts=(d.schedules||[]);
     html+='<div class="fin-section">Schedules</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>v</th><th>Name</th><th>Status</th><th>Effective</th><th>Reason</th><th></th></tr></thead><tbody>'+

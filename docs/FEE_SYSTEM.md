@@ -12,9 +12,9 @@ Automatic, fair, adjustable fees with a full audit trail. Ships **OFF**: nothing
 |---|---|
 | Farmer commission | 6% up to UGX 500,000; 5% from 500k to 2M; 4% above 2M; capped at UGX 60,000 per order |
 | New farmers | first 3 orders commission-free |
-| Buyer fee | 2% (1.5% above 2M) + UGX 300, capped at UGX 15,000; +1 point for card |
+| Buyer fee | 1.5% (1% above 2M) + UGX 300, capped at UGX 12,000; +1 point for card |
 | Cash and bank transfer | no buyer fee (it cannot be collected or held) |
-| Delivery margin | 10% (max UGX 10,000) in the schedule, **not yet charged at checkout** |
+| Logistics levy | 8% of the agreed transport fee (max UGX 8,000), kept from the driver's pay; the buyer's delivery price does not go up. Recorded in the fee quote; **driver payouts are not automated yet, so deduct it when paying drivers** |
 
 ## Fairness guardrails (enforced in code, not just policy)
 - Farmer rate max 10%, buyer rate max 5%, combined take max 12% of the order. If exceeded, the buyer fee is cut first, then the farmer's.
@@ -43,6 +43,6 @@ The admin Fees tab shows, per order size: fee, payment cost, payout cost, SMS co
 
 ## Known limits
 - Not yet tested against the live database or with real payments.
-- Delivery margin not wired to checkout. Bank-transfer orders still need manual marking as paid.
+- The levy is calculated but driver payouts are not in the ledger yet. Bank-transfer orders still need manual marking as paid.
 - Small orders (about UGX 5,000 or less) lose money after payment costs; consider a minimum order or weekly payout batching.
 - Research: marketplace take rates for physical goods commonly range 5-20%; tiered fees and time-limited new-seller promotions are standard. Uganda's MoMo excise duty is paid by the cash-out recipient, not by us. Some competitor figures found were low reliability.

@@ -21,10 +21,10 @@ def test_default_schedule_is_valid():
 
 def test_worked_example_200k_momo():
     q = fees.quote(P, 200_000, payment_method="momo", seller_completed_orders=50)
-    assert q.seller_commission == 12_000          # 6%
-    assert q.buyer_fee == 4_300                   # 2% + 300 flat
-    assert q.seller_net == 188_000
-    assert q.buyer_total == 204_300
+    assert q.seller_commission == 10_000          # 5%
+    assert q.buyer_fee == 3_300                   # 1.5% + 300 flat
+    assert q.seller_net == 190_000
+    assert q.buyer_total == 203_300
     assert q.seller_commission + q.seller_net == q.order_amount
 
 
@@ -32,8 +32,8 @@ def test_progressive_bands_have_no_cliff():
     below = fees.quote(P, 499_999, seller_completed_orders=99).seller_commission
     above = fees.quote(P, 500_001, seller_completed_orders=99).seller_commission
     assert above >= below and above - below <= 2
-    # 1,000,000 = 500k*6% + 500k*5%
-    assert fees.quote(P, 1_000_000, seller_completed_orders=99).seller_commission == 55_000
+    # 1,000,000 = 500k*5% + 500k*4%
+    assert fees.quote(P, 1_000_000, seller_completed_orders=99).seller_commission == 45_000
 
 
 def test_total_never_decreases_as_order_grows():
@@ -46,14 +46,14 @@ def test_total_never_decreases_as_order_grows():
 
 def test_seller_cap_applies():
     q = fees.quote(P, 5_000_000, seller_completed_orders=99)
-    assert q.seller_commission == 60_000 and "seller_commission" in q.capped
+    assert q.seller_commission == 45_000 and "seller_commission" in q.capped
 
 
 def test_new_seller_promotion_waives_commission_only():
     q = fees.quote(P, 100_000, seller_completed_orders=0)
     assert q.seller_commission == 0 and "new_seller_promotion" in q.waived
     assert q.buyer_fee > 0
-    assert fees.quote(P, 100_000, seller_completed_orders=3).seller_commission == 6_000
+    assert fees.quote(P, 100_000, seller_completed_orders=3).seller_commission == 5_000
 
 
 def test_card_costs_buyer_more_cash_does_not():
@@ -96,14 +96,14 @@ def test_validate_rejects_unfair_schedules():
 
 def test_decrease_is_immediate():
     new = copy.deepcopy(P)
-    new["seller_commission"]["bands"][0]["pct"] = 5.0
+    new["seller_commission"]["bands"][0]["pct"] = 4.0
     v = fees.check_change(P, new, now=NOW, last_increase_at=NOW - timedelta(days=1))
     assert v.allowed and v.kind == "decrease" and v.earliest_effective == NOW
 
 
 def test_small_increase_needs_notice():
     new = copy.deepcopy(P)
-    new["seller_commission"]["bands"][0]["pct"] = 7.0
+    new["seller_commission"]["bands"][0]["pct"] = 6.0
     v = fees.check_change(P, new, now=NOW)
     assert v.allowed and v.kind == "increase"
     assert v.earliest_effective == NOW + timedelta(days=14)
@@ -118,7 +118,7 @@ def test_large_increase_is_refused():
 
 def test_frequent_increase_is_refused():
     new = copy.deepcopy(P)
-    new["seller_commission"]["bands"][0]["pct"] = 7.0
+    new["seller_commission"]["bands"][0]["pct"] = 6.0
     v = fees.check_change(P, new, now=NOW, last_increase_at=NOW - timedelta(days=5))
     assert not v.allowed and any("raised recently" in r for r in v.reasons)
 
@@ -132,11 +132,11 @@ def test_new_draft_cannot_loosen_its_own_approval_limits():
 
 def test_unit_economics_200k_and_minimum_order():
     e = fees.unit_economics(P, 200_000, payment_method="momo", seller_completed_orders=99)
-    assert e.revenue == 16_300
-    assert e.collection_cost == 3_065             # 1.5% of 204,300
-    assert e.payout_cost == 2_256                 # 1.2% of 188,000 (>= 125,000 so percentage)
+    assert e.revenue == 13_300
+    assert e.collection_cost == 3_050             # 1.5% of 203,300
+    assert e.payout_cost == 2_280                 # 1.2% of 190,000 (>= 125,000 so percentage)
     assert e.sms_cost == 105
-    assert e.contribution == 16_300 - 3_065 - 2_256 - 105
+    assert e.contribution == 13_300 - 3_050 - 2_280 - 105
     small = fees.unit_economics(P, 5_000, payment_method="momo", seller_completed_orders=99)
     assert small.contribution < 0
     m = fees.minimum_profitable_order(P)
@@ -169,3 +169,18 @@ def test_bad_input_raises():
         fees.quote(P, 0)
     with pytest.raises(fees.FeeError):
         fees.quote(P, "abc")
+
+
+def test_logistics_levy_comes_from_driver_not_buyer():
+    q = fees.quote(P, 100_000, delivery_cost_ugx=20_000)
+    assert q.delivery_margin == 1_600                 # 8% of the transport fee
+    assert q.driver_net == 18_400
+    assert q.buyer_total == 100_000 + q.buyer_fee + 20_000   # buyer's delivery price unchanged
+    big = fees.quote(P, 100_000, delivery_cost_ugx=500_000)
+    assert big.delivery_margin == 8_000               # capped
+    assert fees.quote(P, 100_000).driver_net == 0
+
+
+def test_combined_burden_stays_light_on_a_typical_order():
+    q = fees.quote(P, 200_000, seller_completed_orders=50)
+    assert q.total_take_pct < Decimal("7")

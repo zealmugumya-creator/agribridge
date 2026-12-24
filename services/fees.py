@@ -46,25 +46,28 @@ DEFAULT_PARAMS: dict[str, Any] = {
         # Progressive bands: `pct` applies to the part of the order at or above `from`
         # and below the next band.
         "bands": [
-            {"from": 0, "pct": 6.0},
-            {"from": 500_000, "pct": 5.0},
-            {"from": 2_000_000, "pct": 4.0},
+            {"from": 0, "pct": 5.0},
+            {"from": 500_000, "pct": 4.0},
+            {"from": 2_000_000, "pct": 3.0},
         ],
         "min_ugx": 0,
-        "max_ugx": 60_000,
+        "max_ugx": 45_000,
     },
     "buyer_service_fee": {
         "bands": [
-            {"from": 0, "pct": 2.0},
-            {"from": 2_000_000, "pct": 1.5},
+            {"from": 0, "pct": 1.5},
+            {"from": 2_000_000, "pct": 1.0},
         ],
         "flat_ugx": 300,
-        "max_ugx": 15_000,
+        "max_ugx": 12_000,
         # Extra percentage points per payment method (card collection costs more,
         # cash on delivery has no gateway cost).
         "method_pct_delta": {"card": 1.0, "cash": 0.0},
     },
-    "delivery_margin": {"pct": 10.0, "max_ugx": 10_000},
+    # Logistics levy: a share of the agreed transport fee, kept from the driver's
+    # pay (the buyer's delivery price does NOT go up). It funds support, insurance
+    # and dispute handling for deliveries.
+    "delivery_margin": {"pct": 8.0, "max_ugx": 8_000},
     "promotions": {
         # A new farmer sells their first N orders with no commission.
         "new_seller_free_orders": 3,
@@ -132,6 +135,7 @@ class Quote:
     buyer_fee: Decimal = ZERO
     delivery_margin: Decimal = ZERO
     seller_net: Decimal = ZERO
+    driver_net: Decimal = ZERO           # transport fee less the logistics levy
     buyer_total: Decimal = ZERO          # what the buyer pays: order + buyer_fee (+ delivery)
     waived: list[str] = field(default_factory=list)
     capped: list[str] = field(default_factory=list)
@@ -153,6 +157,7 @@ class Quote:
             "buyer_fee": int(self.buyer_fee),
             "delivery_margin": int(self.delivery_margin),
             "seller_net": int(self.seller_net),
+            "driver_net": int(self.driver_net),
             "buyer_total": int(self.buyer_total),
             "total_take_pct": float(round(self.total_take_pct, 2)),
             "waived": list(self.waived),
@@ -231,7 +236,8 @@ def quote(params: dict, order_amount, *, payment_method: str = "momo",
     q.buyer_fee = buyer
     q.delivery_margin = margin
     q.seller_net = amount - seller
-    q.buyer_total = amount + buyer + (dcost + margin if dcost > ZERO else ZERO)
+    q.driver_net = dcost - margin if dcost > ZERO else ZERO
+    q.buyer_total = amount + buyer + (dcost if dcost > ZERO else ZERO)
     return q
 
 
