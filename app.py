@@ -35,7 +35,17 @@ try:  # cryptography >= 43 keeps TripleDES in `decrepit`; older releases in `pri
 except ImportError:  # pragma: no cover - depends on the pinned cryptography version
     from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES as _TripleDES
 
-from services import business, distribution, settlement_service, fee_service, fees, finance, finance_reports, ledger, monitoring
+from services import (
+    business,
+    distribution,
+    fee_service,
+    fees,
+    finance,
+    finance_reports,
+    ledger,
+    monitoring,
+    settlement_service,
+)
 
 # ── AgriBridge service modules (isolated integrations, Phase 10) ──────────────
 from services.account import AccountService
@@ -3057,7 +3067,7 @@ def admin_refund_order(order_id):
                 'memo': f'refund disbursed via {provider}',
             },
         ]
-        rpc_result = supabase.rpc('post_journal', {
+        rpc_result = SUPA.rpc('post_journal', {
             'p_reference':   refund_ref,
             'p_kind':        'customer_refund',
             'p_description': f'Refund {amount:.2f} UGX for {order_ref}: {reason[:120]}',

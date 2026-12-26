@@ -17,7 +17,7 @@ its existing path (recognised in the settlement journal).
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from services import fees, finance, ledger
@@ -47,7 +47,7 @@ def method_key(raw) -> str:
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _parse_ts(value):
@@ -134,7 +134,7 @@ def quote_lines(db, lines: list[dict], payment_method: str, schedule: dict | Non
         return {"enabled": False}
     params = fees.merge_with_defaults(schedule["params"])
     method = method_key(payment_method)
-    amounts = [fees.whole(fees.D(l["amount"])) for l in lines]
+    amounts = [fees.whole(fees.D(ln["amount"])) for ln in lines]
     total = sum(amounts, Decimal(0))
     whole_q = fees.quote(params, total, payment_method=method, seller_completed_orders=10**9)
     # Cash on delivery and bank transfer are not collected through the platform at
@@ -142,10 +142,10 @@ def quote_lines(db, lines: list[dict], payment_method: str, schedule: dict | Non
     buyer_total_fee = whole_q.buyer_fee if method in ONLINE_METHODS else Decimal(0)
     buyer_parts = fees.split_whole(buyer_total_fee, amounts)
     rows = []
-    for l, amt, bpart in zip(lines, amounts, buyer_parts):
-        done, age = _seller_history(db, l.get("farmer_id"))
+    for ln, amt, bpart in zip(lines, amounts, buyer_parts, strict=True):
+        done, age = _seller_history(db, ln.get("farmer_id"))
         sq = fees.quote(params, amt, payment_method=method, seller_completed_orders=done, seller_age_days=age)
-        rows.append({"farmer_id": l.get("farmer_id"), "amount": int(amt),
+        rows.append({"farmer_id": ln.get("farmer_id"), "amount": int(amt),
                      "seller_commission": int(sq.seller_commission), "buyer_fee": int(bpart),
                      "waived": sq.waived, "capped": sq.capped})
     return {
@@ -190,7 +190,7 @@ def snapshot_checkout(db, payment_ref: str, payment_method: str) -> dict:
     lines = [{"farmer_id": o.get("farmer_id"), "amount": finance.order_total(o)} for o in todo]
     q = quote_lines(db, lines, payment_method, schedule)
     rows = []
-    for o, r in zip(todo, q["rows"]):
+    for o, r in zip(todo, q["rows"], strict=True):
         rows.append({
             "order_id": o["id"], "payment_ref": payment_ref, "schedule_id": schedule["id"],
             "order_amount": r["amount"], "seller_commission": r["seller_commission"],
@@ -213,8 +213,8 @@ def snapshot_buyer_fee_total(db, payment_ref: str) -> Decimal:
 # ── journals ─────────────────────────────────────────────────────────────────
 def _post(db, reference: str, kind: str, description: str, lines: list[dict],
           payment_ref=None, metadata=None, actor=None) -> dict:
-    total_d = sum((Decimal(l["amount"]) for l in lines if l["side"] == "debit"), Decimal(0))
-    total_c = sum((Decimal(l["amount"]) for l in lines if l["side"] == "credit"), Decimal(0))
+    total_d = sum((Decimal(ln["amount"]) for ln in lines if ln["side"] == "debit"), Decimal(0))
+    total_c = sum((Decimal(ln["amount"]) for ln in lines if ln["side"] == "credit"), Decimal(0))
     if total_d != total_c or total_d <= 0:
         return {"ok": False, "reference": reference, "error": "journal does not balance"}
     try:
@@ -292,7 +292,7 @@ def schedule_economics_inputs(db) -> tuple[dict, dict, Decimal]:
 
 def recent_paid_orders(db, days: int = 60, limit: int = 2000) -> list[dict]:
     """Historical orders shaped for fees.simulate (amount, payment method, seller history)."""
-    since = datetime.fromtimestamp(_now().timestamp() - days * 86400, tz=timezone.utc).isoformat()
+    since = datetime.fromtimestamp(_now().timestamp() - days * 86400, tz=UTC).isoformat()
     rows = db.select("orders", {"payment_status": "eq.paid", "created_at": f"gte.{since}",
                                 "select": "id,farmer_id,total_amount,total_price,quantity_kg,price_per_kg,payment_method"},
                      limit=limit)

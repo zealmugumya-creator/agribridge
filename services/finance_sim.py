@@ -15,7 +15,7 @@ accounts must equal it, which catches a ledger that is internally balanced but w
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from services import distribution as dist
@@ -48,7 +48,7 @@ class SimLedger:
     def __init__(self, clock=None):
         self.journals: dict[str, dict] = {}
         self.refused: list[tuple[str, str]] = []
-        self.clock = clock or (lambda: datetime(2026, 1, 1, tzinfo=timezone.utc))
+        self.clock = clock or (lambda: datetime(2026, 1, 1, tzinfo=UTC))
 
     def rpc(self, fn, args):
         if fn != "post_journal":
@@ -62,15 +62,15 @@ class SimLedger:
         if not isinstance(lines, list) or len(lines) < 2:
             return self._refuse(ref, "a journal needs at least two lines")
         deb = cred = ZERO
-        for i, l in enumerate(lines, 1):
-            amt = Decimal(str(l.get("amount")))
-            if l.get("side") not in ("debit", "credit"):
+        for i, ln in enumerate(lines, 1):
+            amt = Decimal(str(ln.get("amount")))
+            if ln.get("side") not in ("debit", "credit"):
                 return self._refuse(ref, f"line {i}: bad side")
             if amt <= 0 or amt != amt.quantize(Decimal("0.01")):
                 return self._refuse(ref, f"line {i}: amount must be positive with at most 2 decimals")
-            if l.get("account") not in ACCOUNTS:
-                return self._refuse(ref, f"line {i}: unknown account {l.get('account')}")
-            if l["side"] == "debit":
+            if ln.get("account") not in ACCOUNTS:
+                return self._refuse(ref, f"line {i}: unknown account {ln.get('account')}")
+            if ln["side"] == "debit":
                 deb += amt
             else:
                 cred += amt
@@ -79,7 +79,7 @@ class SimLedger:
         jid = f"J{len(self.journals) + 1:05d}"
         self.journals[ref] = {"id": jid, "reference": ref, "kind": args.get("p_kind"),
                               "payment_ref": args.get("p_payment_ref"), "metadata": args.get("p_metadata") or {},
-                              "lines": [dict(l, amount=Decimal(str(l["amount"]))) for l in lines],
+                              "lines": [dict(ln, amount=Decimal(str(ln["amount"]))) for ln in lines],
                               "seq": len(self.journals) + 1,
                               "posted_at": self.clock()}
         return Result(True, data=jid)
@@ -93,12 +93,12 @@ class SimLedger:
         typ, normal = ACCOUNTS[code]
         d = c = ZERO
         for j in self.journals.values():
-            for l in j["lines"]:
-                if l["account"] == code:
-                    if l["side"] == "debit":
-                        d += l["amount"]
+            for ln in j["lines"]:
+                if ln["account"] == code:
+                    if ln["side"] == "debit":
+                        d += ln["amount"]
                     else:
-                        c += l["amount"]
+                        c += ln["amount"]
         return d - c if normal == "debit" else c - d
 
     def balances(self) -> dict[str, Decimal]:
@@ -107,11 +107,11 @@ class SimLedger:
     def total_debits_credits(self) -> tuple[Decimal, Decimal]:
         d = c = ZERO
         for j in self.journals.values():
-            for l in j["lines"]:
-                if l["side"] == "debit":
-                    d += l["amount"]
+            for ln in j["lines"]:
+                if ln["side"] == "debit":
+                    d += ln["amount"]
                 else:
-                    c += l["amount"]
+                    c += ln["amount"]
         return d, c
 
 
@@ -161,7 +161,7 @@ class Sim:
         self.gateways = gateways or fees.DEFAULT_GATEWAY_COSTS
         self.led = SimLedger(clock=lambda: self.now)
         self.bank = SimBank()
-        self.now = now or datetime(2026, 1, 5, 6, 0, tzinfo=timezone.utc)   # a Monday
+        self.now = now or datetime(2026, 1, 5, 6, 0, tzinfo=UTC)   # a Monday
         self.orders: dict[str, SimOrder] = {}
         self.attempts: list[dict] = []
         self.completed: dict[str, int] = {}
@@ -384,7 +384,7 @@ class Sim:
     def report_journals(self) -> list[dict]:
         return [{"reference": r, "kind": j["kind"], "posted_at": j["posted_at"], "payment_ref": j["payment_ref"],
                  "metadata": j["metadata"],
-                 "lines": [{"account": l["account"], "side": l["side"], "amount": l["amount"]} for l in j["lines"]]}
+                 "lines": [{"account": ln["account"], "side": ln["side"], "amount": ln["amount"]} for ln in j["lines"]]}
                 for r, j in self.led.journals.items()]
 
     def report_ctx(self) -> dict:
@@ -408,8 +408,8 @@ class Sim:
         out: list[str] = []
         led = self.led
         for ref, j in led.journals.items():
-            d = sum((l["amount"] for l in j["lines"] if l["side"] == "debit"), ZERO)
-            c = sum((l["amount"] for l in j["lines"] if l["side"] == "credit"), ZERO)
+            d = sum((ln["amount"] for ln in j["lines"] if ln["side"] == "debit"), ZERO)
+            c = sum((ln["amount"] for ln in j["lines"] if ln["side"] == "credit"), ZERO)
             if d != c:
                 out.append(f"journal {ref} unbalanced")
         if led.refused:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -12,7 +12,7 @@ import pytest
 from services import fees
 
 P = fees.DEFAULT_PARAMS
-NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 23, tzinfo=UTC)
 
 
 def test_default_schedule_is_valid():

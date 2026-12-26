@@ -17,7 +17,7 @@ Definitions (the same ones the admin shows):
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 ZERO = Decimal(0)
@@ -39,9 +39,9 @@ def effects(journal: dict) -> dict[str, Decimal]:
     for credit-normal accounts (liability/revenue) and shrinks for debit-normal ones; we
     report everything as credit minus debit and flip signs where a report needs it."""
     out: dict[str, Decimal] = defaultdict(lambda: ZERO)
-    for l in journal.get("lines") or []:
-        a = _amt(l["amount"])
-        out[l["account"]] += a if l["side"] == "credit" else -a
+    for ln in journal.get("lines") or []:
+        a = _amt(ln["amount"])
+        out[ln["account"]] += a if ln["side"] == "credit" else -a
     return out
 
 
@@ -62,15 +62,15 @@ def period_report(journals: list[dict], start: datetime, end: datetime) -> dict:
         for acct, v in eff.items():
             flow[acct] += v
         if j.get("kind") in RECEIPT_KINDS:
-            value += sum((_amt(l["amount"]) for l in j["lines"] if l["side"] == "debit"), ZERO)
+            value += sum((_amt(ln["amount"]) for ln in j["lines"] if ln["side"] == "debit"), ZERO)
             receipts += 1
         if j.get("kind") in ("customer_refund", "refund_payment"):
-            refunds += sum((_amt(l["amount"]) for l in j["lines"] if l["side"] == "debit"), ZERO)
+            refunds += sum((_amt(ln["amount"]) for ln in j["lines"] if ln["side"] == "debit"), ZERO)
             refund_count += 1
     gross_rev = sum((flow[a] for a in REVENUE), ZERO) + sum(
-        (-_amt(l["amount"]) for j in journals if start <= j["posted_at"] < end
-         if j.get("kind") == "reserve_allocation" for l in j["lines"]
-         if l["side"] == "debit" and l["account"] in REVENUE), ZERO)
+        (-_amt(ln["amount"]) for j in journals if start <= j["posted_at"] < end
+         if j.get("kind") == "reserve_allocation" for ln in j["lines"]
+         if ln["side"] == "debit" and ln["account"] in REVENUE), ZERO)
     set_aside = sum((flow[a] for a in RESERVES), ZERO)
     expenses = -sum((flow[a] for a in EXPENSE), ZERO)
     net_revenue = sum((flow[a] for a in REVENUE), ZERO)
@@ -94,7 +94,7 @@ def period_report(journals: list[dict], start: datetime, end: datetime) -> dict:
 
 def periods(first: datetime, last: datetime, granularity: str) -> list[tuple[datetime, datetime]]:
     """Calendar buckets covering first..last (UTC): day, week (Mon-Sun) or month."""
-    first, last = first.astimezone(timezone.utc), last.astimezone(timezone.utc)
+    first, last = first.astimezone(UTC), last.astimezone(UTC)
     cur = first.replace(hour=0, minute=0, second=0, microsecond=0)
     if granularity == "week":
         cur -= timedelta(days=cur.weekday())
@@ -153,7 +153,7 @@ def transaction_profitability(journals: list[dict], ctx: dict) -> dict:
         rev = sum((eff[a] for a in REVENUE if a in eff), ZERO)
         exp = -sum((eff[a] for a in EXPENSE if a in eff), ZERO)
         res = sum((eff[a] for a in RESERVES if a in eff), ZERO)
-        val = sum((_amt(l["amount"]) for l in j["lines"] if l["side"] == "debit"), ZERO) \
+        val = sum((_amt(ln["amount"]) for ln in j["lines"] if ln["side"] == "debit"), ZERO) \
             if j.get("kind") in RECEIPT_KINDS else ZERO
         if not (rev or exp or res or val):
             continue
@@ -162,7 +162,7 @@ def transaction_profitability(journals: list[dict], ctx: dict) -> dict:
             from services import fees as _fees
             pids = list(batch)
             # largest-remainder split so the per-transaction shares add up to the fee exactly
-            for pid, share in zip(pids, _fees.split_whole(exp, [batch[x] for x in pids])):
+            for pid, share in zip(pids, _fees.split_whole(exp, [batch[x] for x in pids]), strict=True):
                 ref = (ctx.get("ids") or {}).get(str(pid))
                 if ref:
                     row(ref)["expenses"] += share

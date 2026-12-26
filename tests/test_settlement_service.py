@@ -1,11 +1,12 @@
 """Settlement service against a fake database that enforces the same payout rules as migration 0040."""
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
-from services import fees, settlement_service as ss
+from services import fees
+from services import settlement_service as ss
 
-NOW = datetime(2026, 1, 9, 6, 0, tzinfo=timezone.utc)   # a Friday
+NOW = datetime(2026, 1, 9, 6, 0, tzinfo=UTC)   # a Friday
 SCHED = {"id": "s1", "version": 1, "status": "active", "name": "t", "created_at": "2026-01-01T00:00:00+00:00",
          "effective_from": "2026-01-01T00:00:00+00:00", "superseded_at": None,
          "params": fees.merge_with_defaults({"settlement": {"mode": "scheduled", "frequency": "weekly", "weekday": 4,
@@ -152,7 +153,7 @@ def test_transporter_payout_needs_collected_fee_then_settles_with_levy_and_reser
     ok, err = ss.settle_transporter(db, payout_id=row["id"], provider="mtn", provider_ref="T1", channel="PROVIDER_CLEARING")
     assert ok and row["status"] == "paid"
     lines = db.journals[f"tsettle:{row['id']}"]["p_lines"]
-    assert sum(Decimal(l["amount"]) for l in lines if l["side"] == "debit") == sum(Decimal(l["amount"]) for l in lines if l["side"] == "credit")
+    assert sum(Decimal(ln["amount"]) for ln in lines if ln["side"] == "debit") == sum(Decimal(ln["amount"]) for ln in lines if ln["side"] == "credit")
     assert f"reserve:logistics:{row['id']}" in db.journals
     assert ss.settle_transporter(db, payout_id=row["id"], provider="mtn", provider_ref="T1", channel="PROVIDER_CLEARING") == (True, "")
     assert len([k for k in db.journals if k.startswith("tsettle:")]) == 1
@@ -167,8 +168,8 @@ def test_refund_recognition_moves_unpaid_money_and_uses_reserve_for_paid_money()
     out = ss.recognise_refund(db, order_ref="AB-1", amount=150_000, refund_id="r1")
     assert out["ok"] and out["from_payable"] == "50000.00" and out["from_reserve"] == "100000.00"
     rec = db.journals["refundrec:r1"]["p_lines"]
-    assert {(l["account"], l["side"]) for l in rec} == {("FARMER_PAYABLE", "debit"), ("CUSTOMER_REFUND_PAYABLE", "credit")}
-    use = {(l["account"], l["side"]): Decimal(l["amount"]) for l in db.journals["refundfund:r1"]["p_lines"]}
+    assert {(ln["account"], ln["side"]) for ln in rec} == {("FARMER_PAYABLE", "debit"), ("CUSTOMER_REFUND_PAYABLE", "credit")}
+    use = {(ln["account"], ln["side"]): Decimal(ln["amount"]) for ln in db.journals["refundfund:r1"]["p_lines"]}
     assert use[("REFUND_RESERVE", "debit")] == 30_000 and use[("REFUND_LOSS_EXPENSE", "debit")] == 70_000   # shortfall is a loss
     again = ss.recognise_refund(db, order_ref="AB-1", amount=150_000, refund_id="r1")
     assert len(db.journals) == 2 and again["ok"]                                 # idempotent

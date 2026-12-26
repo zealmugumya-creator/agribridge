@@ -27,11 +27,11 @@ paid `gross - their own fee`, and provider costs are ours.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from services import fees, ledger
-from services.fees import D, HUNDRED, ZERO, whole
+from services.fees import HUNDRED, ZERO, D, whole
 
 # ── accounts (restricted reserves are liabilities: money we hold, not money we own) ──
 ACCOUNT_REFUND_RESERVE = "REFUND_RESERVE"
@@ -231,8 +231,8 @@ def conservation_check(plan: OrderPlan) -> list[str]:
 #    fee-hold/earn journals are reused unchanged)
 # ══════════════════════════════════════════════════════════════════════════════
 def _bal(lines: list[dict]) -> None:
-    d = sum((ledger.money(l["amount"]) for l in lines if l["side"] == "debit"), ZERO)
-    c = sum((ledger.money(l["amount"]) for l in lines if l["side"] == "credit"), ZERO)
+    d = sum((ledger.money(ln["amount"]) for ln in lines if ln["side"] == "debit"), ZERO)
+    c = sum((ledger.money(ln["amount"]) for ln in lines if ln["side"] == "credit"), ZERO)
     if d != c or len(lines) < 2:
         raise ledger.LedgerError(f"journal does not balance (debit {d}, credit {c})")
 
@@ -361,7 +361,7 @@ def can_transition(old: str, new: str) -> bool:
 def next_run(params: dict, now: datetime) -> datetime:
     """The next settlement run strictly after `now` (UTC, 09:00 Kampala = 06:00 UTC)."""
     st = params.get("settlement") or {}
-    now = now.astimezone(timezone.utc)
+    now = now.astimezone(UTC)
     base = now.replace(hour=6, minute=0, second=0, microsecond=0)
     freq = str(st.get("frequency", "weekly"))
     if freq == "daily":

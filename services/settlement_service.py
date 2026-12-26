@@ -16,7 +16,7 @@ provider reference. That is exactly how farmer payouts work today.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from services import distribution as dist
@@ -28,7 +28,7 @@ ZERO = Decimal(0)
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def engine_on(db) -> bool:

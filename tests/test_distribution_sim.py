@@ -4,14 +4,14 @@ Every test runs the real ledger/fee/distribution code against SimLedger (a faith
 post_journal) and an independent SimBank. `Sim.verify()` must return [] after each scenario.
 """
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 
 from services import distribution as dist
-from services import finance_reports as rep
 from services import fees
+from services import finance_reports as rep
 from services.finance_sim import Sim
 
 EAGER = {"settlement": {"mode": "per_order", "approval_required": False, "hold_days": 0, "min_payout_ugx": 0}}
@@ -318,7 +318,7 @@ def test_three_month_mixed_simulation_stays_balanced():
     s = Sim({"settlement": {"mode": "scheduled", "frequency": "weekly", "weekday": 4, "hold_days": 1,
                             "approval_required": True, "min_payout_ugx": 5_000}})
     delivered = []
-    for day in range(90):
+    for _day in range(90):
         for _ in range(rnd.randint(0, 6)):
             o = s.place_order(farmer=rnd.choice(["f1", "f2", "f3", "f4"]),
                               amount=rnd.choice([8_000, 25_000, 60_000, 150_000, 420_000, 1_200_000]) + rnd.randrange(999),

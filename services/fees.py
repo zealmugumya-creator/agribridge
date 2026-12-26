@@ -29,10 +29,11 @@ was quoted, so changing a schedule never rewrites an existing order.
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
-from typing import Any, Iterable
+from typing import Any
 
 ZERO = Decimal(0)
 HUNDRED = Decimal(100)
@@ -329,7 +330,7 @@ def validate_schedule(params: dict) -> list[str]:
             problems.append(f"{key}: the first band must start at 0")
         if len({b[0] for b in bands}) != len(bands):
             problems.append(f"{key}: two bands start at the same amount")
-        for start, pct in bands:
+        for _start, pct in bands:
             if pct < ZERO:
                 problems.append(f"{key}: a band has a negative rate")
             if pct > limit:
@@ -423,7 +424,7 @@ def check_change(old: dict | None, new: dict, *, now: datetime | None = None,
     (max_step_pp), announced (notice_days) and not too frequent
     (min_days_between_increases). The limits are read from the OLD schedule so a
     new draft cannot loosen the rules that govern its own approval."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     problems = validate_schedule(new)
     if problems:
         return ChangeVerdict(False, "same", ZERO, now, problems)

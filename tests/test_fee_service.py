@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 import app as app_mod
-from services import fee_service, fees, ledger
+from services import fee_service, fees
 
 SCHED = {"id": "00000000-0000-0000-0000-0000000000a1", "version": 1, "status": "active",
          "params": fees.DEFAULT_PARAMS, "effective_from": "2026-01-01T00:00:00+00:00", "superseded_at": None}
@@ -97,8 +97,8 @@ def test_fee_journals_balance_and_use_stable_references():
     refs = [j["p_reference"] for j in db.journals]
     assert refs == ["feehold:AB-1", "feeearn:P1", "feerefund:o1", "gwfee:AB-1:collection"]
     for j in db.journals:
-        d = sum(Decimal(l["amount"]) for l in j["p_lines"] if l["side"] == "debit")
-        c = sum(Decimal(l["amount"]) for l in j["p_lines"] if l["side"] == "credit")
+        d = sum(Decimal(ln["amount"]) for ln in j["p_lines"] if ln["side"] == "debit")
+        c = sum(Decimal(ln["amount"]) for ln in j["p_lines"] if ln["side"] == "credit")
         assert d == c > 0
 
 
