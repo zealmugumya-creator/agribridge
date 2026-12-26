@@ -35,7 +35,17 @@ try:  # cryptography >= 43 keeps TripleDES in `decrepit`; older releases in `pri
 except ImportError:  # pragma: no cover - depends on the pinned cryptography version
     from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES as _TripleDES
 
-from services import business, finance, ledger, monitoring
+from services import (
+    business,
+    distribution,
+    fee_service,
+    fees,
+    finance,
+    finance_reports,
+    ledger,
+    monitoring,
+    settlement_service,
+)
 
 # ── AgriBridge service modules (isolated integrations, Phase 10) ──────────────
 from services.account import AccountService
@@ -1912,6 +1922,11 @@ def admin_settle_payout(payout_id):
         return jsonify({'error': 'Provider reference must be 1-120 printable characters',
                         'code': 'provider_ref_invalid'}), 400
 
+    return _settle_payout_core(payload, payout_id, provider, provider_ref)
+
+
+def _settle_payout_core(payload, payout_id, provider, provider_ref):
+    """Shared by the single-payout route and the batch confirmation. Idempotent."""
     payouts, payout_err = _fin_read(
         'payouts', _FIN_PAYOUT_SELECT, {'id': f'eq.{payout_id}'}, limit=1)
     if payout_err:
@@ -2028,6 +2043,27 @@ def admin_settle_payout(payout_id):
             'reference': posting.reference,
             'retryable': True}), 503
 
+    # Fee engine: the held buyer fee becomes revenue now that the order is delivered
+    # and settled. Idempotent (`feeearn:<payout_id>`); a failure is flagged, not fatal.
+    try:
+        _snap = SUPA.select('fee_snapshots', {'order_id': f'eq.{order_id}'}, limit=1)
+        if _snap and ledger.money(_snap[0].get('buyer_fee')) > 0:
+            _earn = fee_service.post_fee_earned(SUPA, payout_id, order_id, _snap[0].get('buyer_fee'), actor=actor)
+            if not _earn.get('ok'):
+                _log_system_event('fee_earn_failed', {'payout_id': payout_id, 'error': _earn.get('error')},
+                                  severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('fees.earn_exception', payout_id=payout_id, error=type(exc).__name__)
+
+    # Reserves: part of the fee income moves into restricted balances (never profit).
+    # Dark unless the fee engine is on; idempotent (`reserve:fee:<payout_id>`).
+    try:
+        _res = settlement_service.post_reserves_for_payout(SUPA, payout_id=payout_id, order_id=order_id, actor=actor)
+        if not _res.get('ok'):
+            _log_system_event('reserve_post_failed', {'payout_id': payout_id, 'error': _res.get('error')}, severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('reserves.exception', payout_id=payout_id, error=type(exc).__name__)
+
     # False means a concurrent request already moved the payout out of pending;
     # both requests used the same idempotent settlement reference.
     already_settled = marked.data is False
@@ -2058,6 +2094,620 @@ def admin_settle_payout(payout_id):
         'gross': f"{posting.summary['gross']:.2f}",
         'commission': f"{posting.summary['commission']:.2f}",
         'net': f"{posting.summary['net']:.2f}",
+    })
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SETTLEMENT LIFECYCLE (approve -> run -> confirm | fail). No provider API is called:
+# an operator sends the transfer, then confirms with the provider reference.
+# Every route needs an admin token and a written reason; all of it is audited.
+# ══════════════════════════════════════════════════════════════════════════════
+def _settlement_guard():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return None, err
+    if not settlement_service.engine_on(SUPA):
+        return None, (jsonify({'error': 'The fee engine is off; settlement automation is not active',
+                               'code': 'engine_off'}), 409)
+    return payload, None
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/approve', methods=['POST'])
+@rate_limit(max_req=30, window=60)
+def admin_settlement_approve():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    ids = data.get('payout_ids') or []
+    if not isinstance(ids, list) or not ids or len(ids) > 200:
+        return jsonify({'error': 'payout_ids must be a list of 1-200 ids'}), 400
+    actor = _fee_actor(payload)
+    out = []
+    for pid in ids:
+        try:
+            uuid.UUID(str(pid))
+        except (ValueError, TypeError):
+            return jsonify({'error': f'Invalid payout id: {str(pid)[:40]}'}), 400
+        rows = SUPA.select('payouts', {'id': f'eq.{pid}'}, limit=1)
+        kind, row = 'farmer', rows[0] if rows else None
+        payee = (row or {}).get('farmer_id')
+        if not row:
+            rows = SUPA.select('transporter_payouts', {'id': f'eq.{pid}'}, limit=1)
+            kind, row = 'transporter', rows[0] if rows else None
+            payee = (row or {}).get('transporter_id')
+        if not row or str(row.get('status')) != 'pending':
+            out.append({'payout_id': pid, 'ok': False, 'error': 'not a pending payout'})
+            continue
+        r = settlement_service.approve(SUPA, payee_type=kind, source_id=str(pid), payee_id=str(payee),
+                                       amount=row.get('net_amount'), actor=actor)
+        out.append({'payout_id': pid, **r})
+    supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.approved', 'target': 'payouts',
+                                    'metadata': {'count': len(out), 'ids': [str(i) for i in ids][:50]}})
+    return jsonify({'ok': True, 'results': out})
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/run', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_run():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    dry = data.get('dry_run', True) is not False          # anything but an explicit false is a dry run
+    actor = _fee_actor(payload)
+    res = settlement_service.run(SUPA, dry_run=dry, due=True if data.get('run_now') else None, actor=actor)
+    if not dry:
+        supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.run', 'target': 'payout_attempts',
+                                        'metadata': {'batches': len(res.get('started', []))}})
+    return jsonify(res)
+
+
+def _settle_for_batch(payload):
+    def settle(payee_type, source_id, provider, ref):
+        if payee_type == 'transporter':
+            rows = SUPA.select('transporter_payouts', {'id': f'eq.{source_id}'}, limit=1)
+            if not rows:
+                return False, 'transporter payout not found'
+            orders = SUPA.select('orders', {'id': f'eq.{rows[0].get("order_id")}'}, limit=1)
+            cash = orders and str(orders[0].get('payment_method') or '').lower() == 'cash'
+            channel = ledger.ACCOUNT_COD_CASH_HELD if cash else ledger.ACCOUNT_PROVIDER_CLEARING
+            return settlement_service.settle_transporter(SUPA, payout_id=source_id, provider=provider,
+                                                         provider_ref=ref, channel=channel, actor=_fee_actor(payload))
+        resp = _settle_payout_core(payload, source_id, provider, ref)
+        r = resp[0] if isinstance(resp, tuple) else resp
+        code = resp[1] if isinstance(resp, tuple) else r.status_code
+        body = r.get_json() or {}
+        return (code < 300 and bool(body.get('ok'))), str(body.get('error') or body.get('code') or '')
+    return settle
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/confirm', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_confirm():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    key = str(data.get('batch_key') or '')[:200]
+    provider = str(data.get('provider') or '').strip()[:40]
+    ref = str(data.get('provider_ref') or '').strip()
+    if not key or not provider or not ref or len(ref) > 120 or not all(32 <= ord(c) < 127 for c in ref):
+        return jsonify({'error': 'batch_key, provider and a printable provider_ref are required'}), 400
+    try:
+        fee = ledger.money(data.get('provider_fee') or 0)
+    except ledger.LedgerError:
+        return jsonify({'error': 'provider_fee is not a valid amount'}), 400
+    actor = _fee_actor(payload)
+    res = settlement_service.confirm(SUPA, batch_key=key, provider=provider, provider_ref=ref,
+                                     provider_fee=fee, actor=actor, settle=_settle_for_batch(payload))
+    supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.confirmed', 'target': key,
+                                    'metadata': {'provider': provider, 'provider_ref': ref, 'ok': res.get('ok')}})
+    return jsonify(res), (200 if res.get('ok') or res.get('code') != 'batch_not_found' else 404)
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/fail', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_fail():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    key, why = str(data.get('batch_key') or '')[:200], str(data.get('error') or '').strip()
+    if not key or len(why) < 3:
+        return jsonify({'error': 'batch_key and the reason it failed are required'}), 400
+    res = settlement_service.fail(SUPA, batch_key=key, error=why)
+    supa_insert('admin_audit_log', {'actor': _fee_actor(payload), 'action': 'settlement.failed', 'target': key,
+                                    'metadata': {'error': why[:300]}})
+    return jsonify(res)
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/requeue', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_requeue():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    attempt = str(data.get('attempt_id') or '')
+    try:
+        uuid.UUID(attempt)
+    except (ValueError, TypeError):
+        return jsonify({'error': 'attempt_id must be a valid id'}), 400
+    res = settlement_service.requeue(SUPA, attempt_id=attempt)
+    supa_insert('admin_audit_log', {'actor': _fee_actor(payload), 'action': 'settlement.requeued',
+                                    'target': attempt, 'metadata': {}})
+    return jsonify(res), (200 if res.get('ok') else 409)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# FEE ENGINE — buyer quote + admin controls (docs/FEE_SYSTEM.md)
+# Dark by default: nothing is charged until an admin activates a schedule AND
+# switches the engine on. Every change is logged in the append-only fee_events.
+# ══════════════════════════════════════════════════════════════════════════════
+def _fee_actor(payload):
+    try:
+        return str(uuid.UUID(str(payload.get('sub') or '')))
+    except (ValueError, AttributeError, TypeError):
+        return str((payload or {}).get('sub') or 'admin')[:60]
+
+
+def _fee_event(actor, action, reason=None, schedule_id=None, detail=None):
+    res = SUPA.insert('fee_events', {'actor': actor, 'action': action, 'schedule_id': schedule_id,
+                                     'reason': (reason or None), 'detail': detail or {}})
+    if not getattr(res, 'ok', False):
+        log.error('fees.event_failed', action=action, error=str(getattr(res, 'error', ''))[:200])
+    return bool(getattr(res, 'ok', False))
+
+
+def _fee_reason(data, minimum=8):
+    reason = str(data.get('reason') or '').strip()
+    if len(reason) < minimum:
+        return None, (jsonify({'error': f'Give a reason of at least {minimum} characters. It is kept in the change log.',
+                               'code': 'reason_required'}), 400)
+    return reason[:500], None
+
+
+@app.route('/api/fees/quote', methods=['POST'])
+@rate_limit(max_req=60, window=60)
+def fees_public_quote():
+    """What the buyer will pay in service fees before they confirm. Never shows seller fees."""
+    uid, err = verify_supabase_user()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    items = data.get('items')
+    if not isinstance(items, list) or not items or len(items) > 50:
+        return jsonify({'error': 'items must be a list of 1-50 lines'}), 400
+    lines = []
+    for it in items:
+        try:
+            amt = fees.D((it or {}).get('amount'))
+        except fees.FeeError:
+            return jsonify({'error': 'each item needs a numeric amount'}), 400
+        if amt <= 0:
+            return jsonify({'error': 'amounts must be positive'}), 400
+        lines.append({'farmer_id': (it or {}).get('farmer_id'), 'amount': amt})
+    return jsonify(fee_service.public_quote(SUPA, lines, data.get('payment_method')))
+
+
+@app.route('/api/mgmt-ab19/fees/overview', methods=['GET'])
+def admin_fees_overview():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    gateways, variable, fixed = fee_service.schedule_economics_inputs(SUPA)
+    current = fee_service.get_current_schedule(SUPA)
+    params = fees.merge_with_defaults(current['params']) if current else fees.DEFAULT_PARAMS
+    return jsonify({
+        'settings': fee_service.get_settings(SUPA),
+        'current': current,
+        'schedules': SUPA.select('fee_schedules', {'order': 'version.desc'}, limit=30),
+        'events': SUPA.select('fee_events', {'order': 'at.desc'}, limit=40),
+        'gateway_costs': SUPA.select('gateway_costs', {'order': 'channel.asc'}, limit=30),
+        'platform_costs': SUPA.select('platform_costs', {'order': 'created_at.desc'}, limit=200),
+        'fixed_monthly_ugx': int(fixed),
+        'default_params': fees.DEFAULT_PARAMS,
+        'minimum_profitable_order': fees.minimum_profitable_order(params, gateways=gateways, variable=variable),
+        'examples': [fees.unit_economics(params, a, gateways=gateways, variable=variable,
+                                         seller_completed_orders=10**6).as_dict()
+                     for a in (10_000, 50_000, 200_000, 1_000_000)],
+    })
+
+
+def _fee_context():
+    gateways, variable, fixed = fee_service.schedule_economics_inputs(SUPA)
+    return gateways, variable, fixed
+
+
+@app.route('/api/mgmt-ab19/fees/simulate', methods=['POST'])
+@rate_limit(max_req=30, window=60)
+def admin_fees_simulate():
+    """What would these fee rules have earned on the last 60 days of paid orders?"""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    params = fees.merge_with_defaults(data.get('params'))
+    problems = fees.validate_schedule(params)
+    if problems:
+        return jsonify({'ok': False, 'problems': problems}), 422
+    gateways, variable, fixed = _fee_context()
+    orders = fee_service.recent_paid_orders(SUPA, days=60)
+    current = fee_service.get_current_schedule(SUPA)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    verdict = fees.check_change(fees.merge_with_defaults(current['params']) if current else None, params,
+                                now=now, last_increase_at=fee_service.last_increase_at(SUPA))
+    result = {
+        'ok': True, 'problems': [], 'change': verdict.as_dict(),
+        'history_orders': len(orders),
+        'simulation': fees.simulate(params, orders, gateways=gateways, variable=variable,
+                                    fixed_monthly_ugx=fixed, days=60) if orders else None,
+        'minimum_profitable_order': fees.minimum_profitable_order(params, gateways=gateways, variable=variable),
+        'examples': [fees.unit_economics(params, a, gateways=gateways, variable=variable,
+                                         seller_completed_orders=10**6).as_dict()
+                     for a in (10_000, 50_000, 200_000, 1_000_000)],
+    }
+    if current:
+        result['current_simulation'] = (fees.simulate(fees.merge_with_defaults(current['params']), orders,
+                                                      gateways=gateways, variable=variable,
+                                                      fixed_monthly_ugx=fixed, days=60) if orders else None)
+    return jsonify(result)
+
+
+@app.route('/api/mgmt-ab19/fees/schedules', methods=['POST'])
+@rate_limit(max_req=20, window=300)
+def admin_fees_propose():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    reason, rerr = _fee_reason(data)
+    if rerr:
+        return rerr
+    name = str(data.get('name') or '').strip()[:80]
+    if len(name) < 3:
+        return jsonify({'error': 'Give the schedule a name'}), 400
+    params = fees.merge_with_defaults(data.get('params'))
+    problems = fees.validate_schedule(params)
+    if problems:
+        return jsonify({'ok': False, 'problems': problems}), 422
+    actor = _fee_actor(payload)
+    res = SUPA.insert('fee_schedules', {'name': name, 'params': params, 'reason': reason,
+                                        'created_by': actor, 'status': 'draft'})
+    if not getattr(res, 'ok', False) or not res.data:
+        return jsonify({'error': 'Could not save the draft', 'detail': str(getattr(res, 'error', ''))[:200]}), 503
+    row = res.data[0] if isinstance(res.data, list) else res.data
+    _fee_event(actor, 'proposed', reason, row.get('id'), {'name': name})
+    _admin_audit('fees.proposed', {'schedule_id': row.get('id'), 'name': name})
+    return jsonify({'ok': True, 'schedule': row}), 201
+
+
+@app.route('/api/mgmt-ab19/fees/schedules/<schedule_id>/activate', methods=['POST'])
+@rate_limit(max_req=10, window=300)
+def admin_fees_activate(schedule_id):
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    try:
+        uuid.UUID(str(schedule_id))
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Invalid schedule id'}), 400
+    data = request.get_json(force=True, silent=True) or {}
+    reason, rerr = _fee_reason(data)
+    if rerr:
+        return rerr
+    rows = SUPA.select('fee_schedules', {'id': f'eq.{schedule_id}'}, limit=1)
+    if not rows:
+        return jsonify({'error': 'Schedule not found'}), 404
+    sched = rows[0]
+    if sched.get('status') != 'draft':
+        return jsonify({'error': 'Only a draft can be activated', 'code': 'not_draft'}), 409
+    new_params = fees.merge_with_defaults(sched['params'])
+    current = fee_service.get_current_schedule(SUPA)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    verdict = fees.check_change(fees.merge_with_defaults(current['params']) if current else None, new_params,
+                                now=now, last_increase_at=fee_service.last_increase_at(SUPA))
+    if not verdict.allowed:
+        return jsonify({'error': 'This change breaks the fairness rules', 'code': 'change_refused',
+                        'change': verdict.as_dict()}), 409
+    effective = verdict.earliest_effective
+    asked = data.get('effective_from')
+    if asked:
+        try:
+            asked_dt = datetime.datetime.fromisoformat(str(asked).replace('Z', '+00:00'))
+            if asked_dt.tzinfo is None:
+                asked_dt = asked_dt.replace(tzinfo=datetime.timezone.utc)
+            effective = max(effective, asked_dt)
+        except ValueError:
+            return jsonify({'error': 'effective_from must be an ISO date-time'}), 400
+    actor = _fee_actor(payload)
+    res = SUPA.rpc('activate_fee_schedule', {'p_id': schedule_id, 'p_actor': actor, 'p_reason': reason,
+                                             'p_effective_from': effective.isoformat(), 'p_kind': verdict.kind})
+    if not res.ok:
+        return jsonify({'error': 'Could not activate', 'detail': str(res.error)[:200]}), 409
+    _admin_audit('fees.activated', {'schedule_id': schedule_id, 'effective_from': effective.isoformat(),
+                                    'kind': verdict.kind})
+    return jsonify({'ok': True, 'effective_from': effective.isoformat(), 'change': verdict.as_dict(),
+                    'note': 'Existing orders keep the fee they were quoted. Switch the engine on separately.'})
+
+
+@app.route('/api/mgmt-ab19/fees/settings', methods=['POST'])
+@rate_limit(max_req=20, window=300)
+def admin_fees_settings():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    reason, rerr = _fee_reason(data)
+    if rerr:
+        return rerr
+    patch = {}
+    if 'engine_enabled' in data:
+        want = bool(data['engine_enabled'])
+        if want and not fee_service.get_current_schedule(SUPA):
+            return jsonify({'error': 'Activate a fee schedule before switching the engine on',
+                            'code': 'no_schedule'}), 409
+        patch['engine_enabled'] = want
+    try:
+        if 'sms_per_order_ugx' in data:
+            v = fees.D(data['sms_per_order_ugx'])
+            if not (0 <= v <= 5000):
+                raise fees.FeeError('sms cost out of range')
+            patch['sms_per_order_ugx'] = float(v)
+        if 'orders_per_payout' in data:
+            n = int(data['orders_per_payout'])
+            if not (1 <= n <= 200):
+                raise fees.FeeError('orders per payout must be 1-200')
+            patch['orders_per_payout'] = n
+    except (fees.FeeError, ValueError, TypeError) as exc:
+        return jsonify({'error': str(exc)}), 400
+    if not patch:
+        return jsonify({'error': 'Nothing to change'}), 400
+    actor = _fee_actor(payload)
+    patch.update({'updated_by': actor, 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    if not supa_update('fee_settings', patch, 'id', 1):
+        return jsonify({'error': 'Could not save settings'}), 503
+    action = ('engine_on' if patch.get('engine_enabled') else 'engine_off') if 'engine_enabled' in patch else 'settings_changed'
+    _fee_event(actor, action, reason, None, {k: v for k, v in patch.items() if k not in ('updated_at', 'updated_by')})
+    _admin_audit('fees.' + action, {k: v for k, v in patch.items() if k not in ('updated_at', 'updated_by')})
+    return jsonify({'ok': True, 'settings': fee_service.get_settings(SUPA)})
+
+
+@app.route('/api/mgmt-ab19/fees/gateway-costs/<channel>', methods=['PUT'])
+@rate_limit(max_req=30, window=300)
+def admin_fees_gateway_cost(channel):
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    reason, rerr = _fee_reason(data)
+    if rerr:
+        return rerr
+    channel = str(channel or '').strip().lower()
+    if channel not in fees.DEFAULT_GATEWAY_COSTS:
+        return jsonify({'error': 'Unknown channel'}), 404
+    patch = {}
+    for k in ('collect_pct', 'collect_flat', 'payout_pct', 'payout_flat', 'payout_flat_below'):
+        if k in data:
+            try:
+                v = fees.D(data[k])
+            except fees.FeeError:
+                return jsonify({'error': f'{k} must be a number'}), 400
+            if v < 0 or (k.endswith('_pct') and v > 20):
+                return jsonify({'error': f'{k} is out of range'}), 400
+            patch[k] = float(v)
+    if not patch:
+        return jsonify({'error': 'Nothing to change'}), 400
+    patch['is_estimate'] = bool(data.get('is_estimate', False))
+    patch['source_note'] = str(data.get('source_note') or '')[:200] or None
+    actor = _fee_actor(payload)
+    patch.update({'updated_by': actor, 'updated_at': datetime.datetime.now(datetime.timezone.utc).isoformat()})
+    if not supa_update('gateway_costs', patch, 'channel', channel):
+        return jsonify({'error': 'Could not save'}), 503
+    _fee_event(actor, 'cost_changed', reason, None, {'channel': channel, **{k: v for k, v in patch.items() if k in fees.DEFAULT_GATEWAY_COSTS['card']}})
+    return jsonify({'ok': True})
+
+
+@app.route('/api/mgmt-ab19/fees/costs', methods=['POST'])
+@rate_limit(max_req=30, window=300)
+def admin_fees_add_cost():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    name = str(data.get('name') or '').strip()[:80]
+    period = str(data.get('period') or 'monthly')
+    if len(name) < 2 or period not in ('monthly', 'annual', 'one_off'):
+        return jsonify({'error': 'name and a valid period are required'}), 400
+    try:
+        amount = fees.D(data.get('amount_ugx'))
+    except fees.FeeError:
+        return jsonify({'error': 'amount_ugx must be a number'}), 400
+    if amount < 0 or amount > 10**10:
+        return jsonify({'error': 'amount out of range'}), 400
+    actor = _fee_actor(payload)
+    res = SUPA.insert('platform_costs', {
+        'name': name, 'category': str(data.get('category') or 'other')[:30], 'amount_ugx': float(amount),
+        'period': period, 'is_estimate': bool(data.get('is_estimate', True)), 'note': str(data.get('note') or '')[:200] or None,
+        'created_by': actor})
+    if not getattr(res, 'ok', False):
+        return jsonify({'error': 'Could not save'}), 503
+    _fee_event(actor, 'cost_changed', f'added cost {name}', None, {'name': name, 'amount_ugx': float(amount), 'period': period})
+    return jsonify({'ok': True}), 201
+
+
+@app.route('/api/mgmt-ab19/fees/costs/<cost_id>', methods=['DELETE'])
+@rate_limit(max_req=30, window=300)
+def admin_fees_retire_cost(cost_id):
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    try:
+        uuid.UUID(str(cost_id))
+    except (ValueError, TypeError):
+        return jsonify({'error': 'Invalid id'}), 400
+    actor = _fee_actor(payload)
+    if not supa_update('platform_costs', {'active': False}, 'id', cost_id):
+        return jsonify({'error': 'Could not update'}), 503
+    _fee_event(actor, 'cost_changed', 'cost retired', None, {'cost_id': cost_id})
+    return jsonify({'ok': True})
+
+
+@app.route('/api/mgmt-ab19/fees/provider-fee', methods=['POST'])
+@rate_limit(max_req=30, window=300)
+def admin_fees_provider_fee():
+    """Record a fee the payment provider actually charged us (from their statement)."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    ref = str(data.get('ref') or '').strip()
+    provider = str(data.get('provider') or '').strip()[:40]
+    if not ref or len(ref) > 120 or not provider or not all(32 <= ord(c) < 127 for c in ref):
+        return jsonify({'error': 'ref and provider are required'}), 400
+    actor = _fee_actor(payload)
+    res = fee_service.post_provider_fee(SUPA, ref, str(data.get('kind') or ''), data.get('amount'), provider,
+                                        actor=actor if len(actor) == 36 else None)
+    if not res.get('ok'):
+        return jsonify({'error': res.get('error') or 'Could not post'}), 409
+    _admin_audit('fees.provider_fee', {'ref': ref, 'kind': data.get('kind'), 'amount': str(data.get('amount'))})
+    return jsonify({'ok': True, 'reference': res.get('reference')})
+
+
+@app.route('/api/mgmt-ab19/finance/distribution/preview', methods=['GET'])
+@rate_limit(max_req=60, window=60)
+def admin_distribution_preview():
+    """Read-only: who would pay and receive what, and is it profitable, for one order."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    try:
+        amount = int(request.args.get('amount', 0))
+        transport = int(request.args.get('transport', 0))
+    except ValueError:
+        return jsonify({'error': 'amount and transport must be whole numbers'}), 400
+    if amount <= 0 or amount > 500_000_000 or transport < 0 or transport > 50_000_000:
+        return jsonify({'error': 'amount out of range'}), 400
+    method = str(request.args.get('method', 'momo')).lower()
+    schedule = fee_service.get_current_schedule(SUPA)
+    params = fees.merge_with_defaults(schedule['params'] if schedule else None)
+    gateways, variable, _fixed = _fee_context()
+    plan = distribution.plan_order(params, amount, payment_method=method, transport_fee=transport,
+                                   gateways=gateways, variable=variable)
+    return jsonify({'ok': True, 'schedule_version': (schedule or {}).get('version'),
+                    'using_defaults': schedule is None, 'plan': plan.as_dict(),
+                    'conservation_problems': distribution.conservation_check(plan)})
+
+
+@app.route('/api/mgmt-ab19/finance/distribution/report', methods=['GET'])
+@rate_limit(max_req=20, window=60)
+def admin_distribution_report():
+    """Daily, weekly or monthly financial report built only from ledger journals."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    gran = request.args.get('granularity', 'day')
+    if gran not in ('day', 'week', 'month'):
+        return jsonify({'error': 'granularity must be day, week or month'}), 400
+    try:
+        days = max(1, min(400, int(request.args.get('days', 31))))
+    except ValueError:
+        days = 31
+    start = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)
+    journals = SUPA.select('ledger_journals', {'select': 'id,reference,kind,payment_ref,metadata,posted_at',
+                                               'order': 'posted_at.asc'}, limit=20000)
+    ids = [j['id'] for j in journals or []]
+    lines_by = {}
+    for i in range(0, len(ids), 200):
+        chunk = ids[i:i + 200]
+        for l in SUPA.select('ledger_lines', {'journal_id': 'in.(' + ','.join(chunk) + ')',
+                                              'select': 'journal_id,account_code,side,amount'}, limit=20000) or []:
+            lines_by.setdefault(l['journal_id'], []).append(
+                {'account': l['account_code'], 'side': l['side'], 'amount': l['amount']})
+    shaped = []
+    for j in journals or []:
+        try:
+            at = datetime.datetime.fromisoformat(str(j['posted_at']).replace('Z', '+00:00'))
+        except ValueError:
+            continue
+        shaped.append({'reference': j['reference'], 'kind': j['kind'], 'posted_at': at,
+                       'payment_ref': j.get('payment_ref'), 'metadata': j.get('metadata') or {},
+                       'lines': lines_by.get(j['id'], [])})
+    rows = [r for r in finance_reports.series(shaped, gran) if r['end'] >= start.isoformat()]
+    total = finance_reports.period_report(shaped, start, datetime.datetime.now(datetime.timezone.utc))
+    return jsonify({'ok': True, 'granularity': gran, 'days': days, 'total': total, 'periods': rows,
+                    'note': 'Reserves are restricted balances and are excluded from net profit.'})
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/plan', methods=['GET'])
+@rate_limit(max_req=30, window=60)
+def admin_settlement_plan():
+    """Read-only: what the settlement schedule WOULD pay on its next run. Moves no money."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    if settlement_service.engine_on(SUPA):
+        res = settlement_service.run(SUPA, dry_run=True, due=True)
+        return jsonify({'ok': True, 'settlement': settlement_service.current_params(SUPA).get('settlement'),
+                        'would_pay': res['batches'], 'held_back': res['skipped'], 'next_run': res['next_run'],
+                        'note': 'Preview only. Approvals are applied; no payout is started.'})
+    schedule = fee_service.get_current_schedule(SUPA)
+    params = fees.merge_with_defaults(schedule['params'] if schedule else None)
+    pays, perr = _fin_read('payouts', _FIN_PAYOUT_SELECT, {'status': 'eq.pending'}, limit=2000)
+    if perr:
+        return jsonify({'error': 'Could not read payouts', 'code': 'payouts_read_failed'}), 502
+    now = datetime.datetime.now(datetime.timezone.utc)
+    obligations = []
+    for r in pays or []:
+        try:
+            when = datetime.datetime.fromisoformat(str(r.get('created_at')).replace('Z', '+00:00'))
+        except ValueError:
+            when = now
+        obligations.append({'payee_type': 'farmer', 'payee_id': r.get('farmer_id'), 'source_id': r.get('id'),
+                            'net_amount': r.get('net_amount'), 'status': 'pending',
+                            'delivered_at': when, 'approved': True})
+    plan = distribution.plan_settlements(params, obligations, now=now, run_due=True)
+    return jsonify({'ok': True, 'settlement': params.get('settlement'), 'would_pay': plan['batches'],
+                    'held_back': plan['skipped'], 'next_run': plan['next_run'],
+                    'note': 'Preview only. Approvals are not applied here; no payout is started.'})
+
+
+@app.route('/api/mgmt-ab19/fees/report', methods=['GET'])
+def admin_fees_report():
+    """Fees actually quoted in the last N days vs what they cost, from the snapshots."""
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return err
+    try:
+        days = max(1, min(365, int(request.args.get('days', 30))))
+    except ValueError:
+        days = 30
+    since = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).isoformat()
+    snaps = SUPA.select('fee_snapshots', {'created_at': f'gte.{since}'}, limit=5000)
+    gateways, variable, fixed = _fee_context()
+    gmv = sum(ledger.money(s.get('order_amount')) for s in snaps)
+    seller = sum(ledger.money(s.get('seller_commission')) for s in snaps)
+    buyer = sum(ledger.money(s.get('buyer_fee')) for s in snaps)
+    cost = ledger.ZERO
+    n_per = int(variable.get('orders_per_payout') or 1)
+    sms = fees.whole(fees.D(variable.get('sms_per_order_ugx'), 0))
+    for snap in snaps:
+        m = fee_service.method_key(snap.get('payment_method'))
+        gw = gateways.get(m) or gateways.get('card') or fees.DEFAULT_GATEWAY_COSTS['card']
+        amount = fees.D(snap.get('order_amount'))
+        coll = fees.collection_cost(gw, amount + fees.D(snap.get('buyer_fee'))) if m != 'cash' else fees.ZERO
+        pay = fees.payout_cost(gw, amount - fees.D(snap.get('seller_commission')), n_per)
+        cost += ledger.money(coll + pay + sms)
+    revenue = seller + buyer
+    contribution = revenue - cost
+    return jsonify({
+        'days': days, 'orders': len(snaps), 'gmv': int(gmv), 'seller_commission': int(seller),
+        'buyer_fees': int(buyer), 'revenue': int(revenue), 'estimated_variable_costs': int(cost),
+        'contribution': int(contribution), 'fixed_monthly_ugx': int(fixed),
+        'fixed_costs_for_period': int(fixed * days / 30),
+        'result_after_fixed_costs': int(contribution - fixed * days / 30),
+        'note': 'Variable costs are estimated from the gateway cost table; record actual provider fees for the exact figure.',
     })
 
 
@@ -2385,6 +3035,17 @@ def admin_refund_order(order_id):
         return jsonify({'error': 'could not create refund record'}), 500
     refund_id = inserted_refund[0]['id']
 
+    # Fee engine: make the books ready (move unpaid farmer money to the refund liability, or fund
+    # it from the refund reserve). Dark unless the engine is on; idempotent on the refund id.
+    try:
+        _rec = settlement_service.recognise_refund(SUPA, order_ref=order_ref, amount=amount,
+                                                   refund_id=str(refund_id), actor=admin_uid)
+        if not _rec.get('ok'):
+            _log_system_event('refund_recognition_failed', {'refund_id': str(refund_id), 'error': _rec.get('error')},
+                              severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('refund.recognition_exception', refund_id=str(refund_id), error=type(exc).__name__)
+
     # ── 6. Post reversing ledger journal ─────────────────────────────────────
     # debit  CUSTOMER_REFUND_PAYABLE  (liability being discharged)
     # credit PROVIDER_CLEARING        (asset going out)
@@ -2406,7 +3067,7 @@ def admin_refund_order(order_id):
                 'memo': f'refund disbursed via {provider}',
             },
         ]
-        rpc_result = supabase.rpc('post_journal', {
+        rpc_result = SUPA.rpc('post_journal', {
             'p_reference':   refund_ref,
             'p_kind':        'customer_refund',
             'p_description': f'Refund {amount:.2f} UGX for {order_ref}: {reason[:120]}',
@@ -3584,6 +4245,30 @@ def ai_chat():
 # Orders are created here — never by a direct browser insert — so the price is
 # recomputed from the listing and stock is reserved atomically in Postgres.
 # ══════════════════════════════════════════════════════════════════════════════
+
+def _fee_snapshot_checkout(order_ref, payment_method):
+    """Never lets the fee engine break an order: failures are logged and ignored."""
+    try:
+        res = fee_service.snapshot_checkout(SUPA, str(order_ref or ''), payment_method)
+        if res.get('enabled') and res.get('ok') is False:
+            log.error('fees.snapshot_not_recorded', order_ref=order_ref, error=res.get('error'))
+            _log_system_event('fee_snapshot_failed', {'order_ref': str(order_ref), 'error': res.get('error')},
+                              severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('fees.snapshot_exception', order_ref=str(order_ref), error=type(exc).__name__)
+
+
+def _fee_buyer_fee_for(payment_ref):
+    """Buyer service fee quoted for this checkout, or 0 (engine off / no snapshot)."""
+    try:
+        if not fee_service.get_settings(SUPA)['engine_enabled']:
+            return ledger.ZERO
+        return fee_service.snapshot_buyer_fee_total(SUPA, str(payment_ref or ''))
+    except Exception as exc:  # noqa: BLE001
+        log.error('fees.lookup_exception', payment_ref=str(payment_ref), error=type(exc).__name__)
+        return ledger.ZERO
+
+
 @app.route('/api/orders', methods=['POST'])
 @rate_limit(max_req=20, window=60)
 def create_order():
@@ -3622,6 +4307,9 @@ def create_order():
             'item_count': len(items) if isinstance(items, list) else 0,
         }, user_id=uid)
         return jsonify({'error': result.error}), result.status_code
+
+    # ── Fee engine: record the fee quoted on this checkout (no-op unless enabled) ──
+    _fee_snapshot_checkout(result.order_ref, data.get('payment_method'))
 
     # ── Notify farmer(s) by SMS immediately after order is committed ──────────
     if at_sms:
@@ -3792,6 +4480,19 @@ def transition_order_status(order_id):
     if not res.ok:
         code = 409 if 'illegal' in (res.error or '').lower() else 400
         return jsonify({'error': res.error or 'transition failed'}), code
+    if new_status == 'cancelled':
+        try:
+            _snap = SUPA.select('fee_snapshots', {'order_id': f'eq.{order_id}'}, limit=1)
+            if _snap and ledger.money(_snap[0].get('buyer_fee')) > 0:
+                _paid = supa_get('orders', {'id': f'eq.{order_id}', 'select': 'payment_status'}, limit=1) or []
+                if _paid and str(_paid[0].get('payment_status') or '').lower() == 'paid':
+                    _rf = fee_service.post_fee_refund(SUPA, _snap[0].get('payment_ref'), order_id,
+                                                      _snap[0].get('buyer_fee'), 'order cancelled before delivery')
+                    if not _rf.get('ok'):
+                        _log_system_event('fee_refund_failed', {'order_id': order_id, 'error': _rf.get('error')},
+                                          severity='error')
+        except Exception as exc:  # noqa: BLE001
+            log.error('fees.refund_exception', order_id=order_id, error=type(exc).__name__)
     _status_emoji = {'confirmed': '✅', 'in_transit': '🚚', 'delivered': '📦', 'cancelled': '❌'}
     _discord_notify(
         event_type=f'order.{new_status}',
@@ -6045,6 +6746,18 @@ def admin_confirm_delivery(order_id):
         return jsonify({'error': 'Delivery confirmation was incomplete. Retry once the backend is reachable.',
                         'code': 'delivery_confirmation_failed'}), 503
 
+    # Transporter payout: created only when the engine is on AND the buyer's transport fee was
+    # actually collected; otherwise there is nothing to pay a driver from.
+    try:
+        _dv = supa_get('deliveries', {'order_id': f'eq.{order_id}',
+                                      'select': 'id,transporter_id,transport_fee_ugx'}, limit=1) or []
+        if _dv and _dv[0].get('transporter_id') and _dv[0].get('transport_fee_ugx'):
+            settlement_service.create_transporter_payout(
+                SUPA, delivery_id=_dv[0]['id'], order_id=order_id, transporter_id=_dv[0]['transporter_id'],
+                transport_fee=_dv[0]['transport_fee_ugx'], payment_ref=str(order.get('payment_ref') or ''))
+    except Exception as exc:  # noqa: BLE001
+        log.error('transporter_payout.exception', order_id=order_id, error=type(exc).__name__)
+
     paid = str(order.get('payment_status') or '').lower() == 'paid'
     method = str(order.get('payment_method') or '').lower()
     payment_status = 'paid'
@@ -7673,6 +8386,10 @@ def _checkout_amount(uid, order_ref, client_amount):
     except ledger.LedgerError:
         log.error('payment.invalid_order_total', order_ref=order_ref)
         return 0, (jsonify({'ok': False, 'error': 'order total is unavailable'}), 422)
+    # Fee engine: the buyer service fee quoted at order time is part of what is charged.
+    fee = _fee_buyer_fee_for(order_ref)
+    if fee > 0:
+        floor += ledger.whole(fee)
     return max(int(client_amount), floor), None
 
 
@@ -7892,6 +8609,28 @@ def pay_status():
     if not rows:
         return jsonify({'ok': False, 'error': 'order not found'}), 404
     all_paid = all(r.get('payment_status') == 'paid' for r in rows)
+    momo_failed = False
+    if not all_paid:
+        # Don't depend on the webhook alone: ask MTN directly about the newest pending request.
+        txs = supa_get('payment_transactions', {
+            'order_ref': f'eq.{ref}', 'status': 'eq.pending',
+            'metadata->>network': 'eq.mtn', 'select': 'provider_ref,created_at',
+            'order': 'created_at.desc'}, limit=1) or []
+        if txs and txs[0].get('provider_ref'):
+            res, _verr = _mtn_momo_check_status(txs[0]['provider_ref'])
+            st = str((res or {}).get('status') or '').upper()
+            if st == 'SUCCESSFUL':
+                _mark_orders_paid(ref, provider='mtn_momo',
+                                  provider_ref=str(res.get('financialTransactionId') or txs[0]['provider_ref']),
+                                  amount=float(res.get('amount') or 0))
+                rows = supa_get('orders', {
+                    'payment_ref': f'eq.{ref}',
+                    'select': 'buyer_id,payment_status,payment_method,payment_ref,total_price,total_amount,status,tracking_code',
+                }, limit=50) or rows
+                rows = [r for r in rows if str(r.get('buyer_id')) == str(uid)] or rows
+                all_paid = all(r.get('payment_status') == 'paid' for r in rows)
+            elif st in ('FAILED', 'REJECTED', 'TIMEOUT'):
+                momo_failed = True
     any_paid = any(r.get('payment_status') == 'paid' for r in rows)
     order_status = rows[0].get('status', 'pending')
     total = sum(
@@ -7905,6 +8644,8 @@ def pay_status():
         pay_status_label = 'partially_paid'
     elif order_status == 'cancelled':
         pay_status_label = 'cancelled'
+    elif momo_failed:
+        pay_status_label = 'failed'
     else:
         pay_status_label = 'pending'
     resp = jsonify({
@@ -8065,6 +8806,13 @@ def _mtn_momo_initiate(order_ref, amount, phone):
         }), 200
     if not phone:
         return jsonify({'ok': False, 'error': 'phone number required for MTN MoMo payment'}), 400
+    if MTN_MOMO_ENV == 'sandbox':
+        # MTN's sandbox "approves" any number with pretend money. Only the named tester may use it,
+        # otherwise any buyer could get a real order marked paid for nothing.
+        tester = os.environ.get('MTN_TEST_EMAIL', '').strip().lower()
+        who = str((getattr(g, 'auth_user', None) or {}).get('email') or '').strip().lower()
+        if not tester or who != tester:
+            return jsonify({'ok': False, 'error': 'MTN MoMo is in test mode', 'fallback': 'manual'}), 200
     # Normalize to E.164 without + (MTN wants digits only: 256XXXXXXXXX)
     p = phone.strip().replace(' ', '').replace('-', '').replace('+', '')
     if p.startswith('0'):
@@ -8081,6 +8829,10 @@ def _mtn_momo_initiate(order_ref, amount, phone):
     base = 'https://sandbox.momodeveloper.mtn.com' if MTN_MOMO_ENV == 'sandbox' else 'https://proxy.momoapi.mtn.com'
     env_name = MTN_MOMO_ENV  # 'sandbox' or 'production'
     callback_url = 'https://agribridge-1-og7a.onrender.com/api/pay/webhook/mtn_momo'
+    if MTN_WEBHOOK_TOKEN:
+        callback_url += '?token=' + MTN_WEBHOOK_TOKEN
+    # MTN's sandbox only accepts EUR; production Uganda uses UGX.
+    mtn_currency = 'EUR' if MTN_MOMO_ENV == 'sandbox' else 'UGX'
     try:
         r = requests.post(
             f'{base}/collection/v1_0/requesttopay',
@@ -8094,7 +8846,7 @@ def _mtn_momo_initiate(order_ref, amount, phone):
             },
             json={
                 'amount': str(amount),
-                'currency': 'UGX',
+                'currency': mtn_currency,
                 'externalId': order_ref,
                 'payer': {'partyIdType': 'MSISDN', 'partyId': p},
                 'payerMessage': f'AgriBridge payment for order {order_ref}',
@@ -8107,7 +8859,7 @@ def _mtn_momo_initiate(order_ref, amount, phone):
             _upsert_payment_tx(
                 order_ref=order_ref, provider='mtn_momo', provider_ref=ref_id,
                 method='mobile_money', amount=float(amount), currency='UGX',
-                status='pending', metadata={'phone': phone, 'ref_id': ref_id},
+                status='pending', metadata={'phone': phone, 'ref_id': ref_id, 'network': 'mtn'},
             )
             return jsonify({
                 'ok': True, 'mode': 'momo_push',
@@ -8600,6 +9352,19 @@ def _mark_checkout_paid(tx_ref, *, received, currency, provider, provider_ref):
                             'id', tx_id)
             except Exception:
                 pass
+
+        # Fee engine: reclassify the quoted buyer fee out of the overpayment suspense.
+        _fee = _fee_buyer_fee_for(tx_ref)
+        if _fee > 0 and posting.ok:
+            if amount - owed >= _fee:
+                _hold = fee_service.post_fee_hold(SUPA, tx_ref, _fee)
+                if not _hold.get('ok'):
+                    _log_system_event('fee_hold_failed', {'payment_ref': tx_ref, 'error': _hold.get('error')},
+                                      severity='error')
+            else:
+                _log_system_event('fee_not_collected', {
+                    'payment_ref': tx_ref, 'quoted_fee': str(_fee), 'overpaid': str(amount - owed)},
+                    severity='warning')
 
         if was_paid:
             return True
@@ -9241,16 +10006,7 @@ def pay_webhook_mtn_momo():
         # Mark order(s) paid — only reached after successful re-verification
         _mark_orders_paid(order_ref, provider='mtn_momo', provider_ref=financial_txn or ref_id,
                           amount=float(amount or 0))
-        try:
-            _send_payment_receipt(order_ref, financial_txn or ref_id, float(amount or 0), 'MTN MoMo')
-        except Exception:
-            pass
-        _discord_notify(
-            event_type='payment.mtn_momo_confirmed',
-            title='✅ MTN MoMo payment confirmed',
-            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {float(amount or 0):,.0f}\n**Txn:** `{financial_txn}`',
-            severity='payment',
-        )
+        # Receipt, Discord alert and ledger posting happen once inside _mark_checkout_paid.
     elif status == 'FAILED':
         log.warning('mtn_momo.payment_failed', ref_id=ref_id, order_ref=order_ref)
 
@@ -9318,39 +10074,21 @@ def pay_webhook_airtel_momo():
                 return jsonify({'ok': True, 'note': 'status_mismatch_ignored'}), 200
 
         _mark_orders_paid(order_ref, provider='airtel_momo', provider_ref=airtel_id, amount=amount)
-        try:
-            _send_payment_receipt(order_ref, airtel_id, amount, 'Airtel Money')
-        except Exception:
-            pass
-        _discord_notify(
-            event_type='payment.airtel_momo_confirmed',
-            title='✅ Airtel Money payment confirmed',
-            description=f'**Order:** `{order_ref}`\n**Amount:** UGX {amount:,.0f}\n**Txn:** `{airtel_id}`',
-            severity='payment',
-        )
+        # Receipt, Discord alert and ledger posting happen once inside _mark_checkout_paid.
     return jsonify({'ok': True}), 200
 
 
 def _mark_orders_paid(order_ref, provider, provider_ref, amount):
-    """Mark all orders under a payment_ref as paid."""
+    """Close a provider-verified mobile-money checkout.
+
+    Goes through the shared _mark_checkout_paid path: the amount is re-checked
+    against the saved order total, the ledger receipt is posted once, and the
+    order's payment_ref is left untouched so /api/pay/status keeps finding it.
+    MTN's sandbox bills in EUR, so sandbox amounts are treated as UGX for testing."""
     if not order_ref:
-        return
-    rows = supa_get('orders', {'payment_ref': f'eq.{order_ref}',
-                               'select': 'id,payment_status'}, limit=50) or []
-    for row in rows:
-        if str(row.get('payment_status') or '') == 'paid':
-            continue
-        supa_update('orders', {
-            'payment_status': 'paid',
-            'payment_ref': provider_ref or order_ref,
-        }, 'id', row['id'])
-    # Record in payment_transactions
-    _upsert_payment_tx(
-        order_ref=order_ref, provider=provider, provider_ref=provider_ref,
-        method='mobile_money', amount=amount, currency='UGX', status='paid',
-        metadata={'confirmed_ref': provider_ref},
-    )
-    log.info('payment.marked_paid', order_ref=order_ref, provider=provider, amount=amount)
+        return False
+    return _mark_checkout_paid(_base_ref(order_ref), received=amount, currency='UGX',
+                               provider=provider, provider_ref=provider_ref)
 
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -70,6 +70,9 @@ class Settings:
         # M6: no localhost origins in production.
         base = ["https://agribrige.com", "https://www.agribrige.com", self.public_base_url]
         base.append("https://agribridge-1-og7a.onrender.com")
+        # Native app (Capacitor, server.hostname in mobile/capacitor.config.json): Android
+        # sends https://<hostname>, iOS capacitor://<hostname>. Not a localhost origin.
+        base += ["https://app.agribrige.com", "capacitor://app.agribrige.com"]
         if not self.is_production:
             base += ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:5173"]
         # De-duplicate, preserve order.

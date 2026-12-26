@@ -90,3 +90,13 @@ def test_formatter_emits_json_with_correlation_id():
     assert obj["order_ref"] == "AB-9"
     assert obj["token"] == "[REDACTED]"
     assert "secret" not in line
+
+
+def test_native_app_origins_allowed_in_production(monkeypatch):
+    """The Play Store app (Capacitor hostname app.agribrige.com) must reach the API."""
+    monkeypatch.setenv("FLASK_ENV", "production")
+    monkeypatch.setenv("JWT_SECRET", "s")
+    monkeypatch.setenv("SUPABASE_KEY", "k")
+    s = load_settings()
+    assert "https://app.agribrige.com" in s.cors_origins
+    assert "capacitor://app.agribrige.com" in s.cors_origins
