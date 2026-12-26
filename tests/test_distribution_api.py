@@ -44,3 +44,33 @@ def test_schedule_validation_rejects_bad_reserve_and_settlement_settings():
     assert fees.validate_distribution(fees.merge_with_defaults(None)) == []
     bad = fees.merge_with_defaults({"settlement": {"frequency": "hourly"}, "cost_recovery": {"loss_policy": "yolo"}})
     assert len(fees.validate_distribution(bad)) == 2
+
+
+def test_settlement_routes_need_admin_and_refuse_while_engine_is_off(client, monkeypatch):
+    paths = ["approve", "run", "confirm", "fail", "requeue"]
+    for p in paths:
+        assert client.post("/api/mgmt-ab19/finance/settlement/" + p, json={}).status_code in (401, 403)
+    monkeypatch.setattr(app_mod.settlement_service, "engine_on", lambda db: False)
+    for p in paths:
+        r = client.post("/api/mgmt-ab19/finance/settlement/" + p, json={}, headers=_admin())
+        assert r.status_code == 409 and r.get_json()["code"] == "engine_off"
+
+
+def test_settlement_routes_validate_input_when_engine_is_on(client, monkeypatch):
+    monkeypatch.setattr(app_mod.settlement_service, "engine_on", lambda db: True)
+    h = _admin()
+    assert client.post("/api/mgmt-ab19/finance/settlement/approve", json={"payout_ids": []}, headers=h).status_code == 400
+    assert client.post("/api/mgmt-ab19/finance/settlement/approve", json={"payout_ids": ["nope"]}, headers=h).status_code == 400
+    assert client.post("/api/mgmt-ab19/finance/settlement/confirm", json={"batch_key": "k"}, headers=h).status_code == 400
+    assert client.post("/api/mgmt-ab19/finance/settlement/fail", json={"batch_key": "k"}, headers=h).status_code == 400
+    assert client.post("/api/mgmt-ab19/finance/settlement/requeue", json={"attempt_id": "x"}, headers=h).status_code == 400
+
+
+def test_run_is_a_dry_run_unless_explicitly_told_otherwise(client, monkeypatch):
+    monkeypatch.setattr(app_mod.settlement_service, "engine_on", lambda db: True)
+    seen = {}
+    monkeypatch.setattr(app_mod.settlement_service, "run", lambda db, **kw: seen.update(kw) or {"ok": True, "batches": [], "skipped": [], "next_run": "x"})
+    client.post("/api/mgmt-ab19/finance/settlement/run", json={}, headers=_admin())
+    assert seen["dry_run"] is True
+    client.post("/api/mgmt-ab19/finance/settlement/run", json={"dry_run": False}, headers=_admin())
+    assert seen["dry_run"] is False

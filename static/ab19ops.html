@@ -825,6 +825,37 @@
     var d=await feePost('/api/mgmt-ab19/fees/provider-fee',{ref:ref,provider:prov,kind:kind,amount:amt});
     if(d&&d.ok) alert('Recorded in the ledger: '+d.reference);
   }
+  async function feeApproveAwaiting(){
+    try{
+      var d=await api('/api/mgmt-ab19/finance/settlement/plan');
+      var ids=(d.held_back||[]).filter(function(x){return x.reason==='awaiting_approval';}).map(function(x){return x.source_id;});
+      if(!ids.length){ alert('Nothing is waiting for approval.'); return; }
+      var r=feeAsk('Approve '+ids.length+' payout(s) for the next settlement run?'); if(r.length<8) return;
+      var out=await feePost('/api/mgmt-ab19/finance/settlement/approve',{payout_ids:ids.slice(0,200),reason:r});
+      if(out){ alert('Approved '+out.results.filter(function(x){return x.ok;}).length+' of '+out.results.length+'.'); feeSettlementPlan(); }
+    }catch(e){ alert(e.message||'failed'); }
+  }
+  async function feeStartRun(){
+    var r=feeAsk('Start the settlement run now? Approved payouts move to processing and you then send each transfer.'); if(r.length<8) return;
+    var d=await feePost('/api/mgmt-ab19/finance/settlement/run',{dry_run:false,run_now:true,reason:r});
+    if(!d) return;
+    document.getElementById('feePvOut').innerHTML='<div class="fin-note">Started '+(d.started||[]).length+' batch(es). Send each transfer, then use "Confirm transfer sent" with its key.</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Batch key</th><th>Type</th><th class="num">Payouts</th><th class="num">Send</th></tr></thead><tbody>'+(d.started||[]).map(function(b){return '<tr><td><code>'+h(b.batch_key)+'</code></td><td>'+h(b.payee_type)+'</td><td class="num">'+b.count+'</td><td class="num"><strong>'+fmt(b.total)+'</strong></td></tr>';}).join('')+'</tbody></table></div>';
+  }
+  async function feeConfirmBatch(){
+    var key=prompt('Batch key (from "Start run"):'); if(!key) return;
+    var prov=prompt('Provider (mtn_momo, airtel_momo, bank):','mtn_momo'); if(!prov) return;
+    var ref=prompt('Provider transaction reference (proof the money was sent):'); if(!ref) return;
+    var fee=prompt('Fee the provider charged for this transfer in UGX (0 if unknown):','0');
+    var d=await feePost('/api/mgmt-ab19/finance/settlement/confirm',{batch_key:key,provider:prov,provider_ref:ref,provider_fee:fee||0});
+    if(d) alert(d.ok?'Settled and recorded in the ledger.':'Some payouts could not be settled: '+JSON.stringify(d.failures||d.error));
+  }
+  async function feeFailBatch(){
+    var key=prompt('Batch key of the transfer that failed:'); if(!key) return;
+    var why=prompt('Why did it fail?'); if(!why) return;
+    var d=await feePost('/api/mgmt-ab19/finance/settlement/fail',{batch_key:key,error:why});
+    if(d) alert('Marked failed. Nothing was posted; use requeue to try again.');
+  }
+
   async function feePreview(){
     var out=document.getElementById('feePvOut'); out.innerHTML='<div class="loading">Working…</div>';
     try{
@@ -887,7 +918,7 @@
       (d.gateway_costs||[]).map(function(g){ return '<tr><td>'+h(g.channel)+'</td><td class="num">'+g.collect_pct+'%</td><td class="num">'+g.payout_pct+'%</td><td class="num">'+fmt(g.payout_flat)+' (< '+fmt(g.payout_flat_below)+')</td><td>'+(g.is_estimate?'<span class="fin-bad">estimate</span>':'confirmed')+' '+h(g.source_note||'')+'</td><td><button class="btn sm" onclick="feeGateway(\''+h(g.channel)+'\')">Edit</button></td></tr>'; }).join('')+'</tbody></table></div>';
     html+='<div class="fin-section">Fixed monthly costs</div><div style="margin-bottom:8px"><button class="btn sm" onclick="feeAddCost()">Add cost</button> <button class="btn sm" onclick="feeProviderFee()">Record a provider fee</button></div><div class="tblwrap"><table class="fin-table"><thead><tr><th>Cost</th><th>Category</th><th class="num">Amount</th><th>Period</th><th></th></tr></thead><tbody>'+
       (d.platform_costs||[]).filter(function(c){return c.active;}).map(function(c){ return '<tr><td>'+h(c.name)+'</td><td>'+h(c.category)+'</td><td class="num">'+fmt(c.amount_ugx)+'</td><td>'+h(c.period)+'</td><td><button class="btn sm" onclick="feeRetireCost(\''+c.id+'\')">Remove</button></td></tr>'; }).join('')+'</tbody></table></div>';
-    html+='<div class="fin-section">Money flow for one order (preview, moves no money)</div><div class="fin-form"><label class="fin-f"><span>Order UGX</span><input id="pv_amt" type="number" value="200000" style="width:110px"></label><label class="fin-f"><span>Transport UGX</span><input id="pv_tr" type="number" value="20000" style="width:110px"></label><label class="fin-f"><span>Method</span><select id="pv_m"><option>momo</option><option>airtel</option><option>card</option><option>bank</option><option>cash</option></select></label></div><div style="margin:8px 0"><button class="btn sm" onclick="feePreview()">Preview</button> <button class="btn sm" onclick="feeReport(\'day\')">Daily report</button> <button class="btn sm" onclick="feeReport(\'week\')">Weekly</button> <button class="btn sm" onclick="feeReport(\'month\')">Monthly</button> <button class="btn sm" onclick="feeSettlementPlan()">Next settlement run</button></div><div id="feePvOut"></div>';
+    html+='<div class="fin-section">Money flow for one order (preview, moves no money)</div><div class="fin-form"><label class="fin-f"><span>Order UGX</span><input id="pv_amt" type="number" value="200000" style="width:110px"></label><label class="fin-f"><span>Transport UGX</span><input id="pv_tr" type="number" value="20000" style="width:110px"></label><label class="fin-f"><span>Method</span><select id="pv_m"><option>momo</option><option>airtel</option><option>card</option><option>bank</option><option>cash</option></select></label></div><div style="margin:8px 0"><button class="btn sm" onclick="feePreview()">Preview</button> <button class="btn sm" onclick="feeReport(\'day\')">Daily report</button> <button class="btn sm" onclick="feeReport(\'week\')">Weekly</button> <button class="btn sm" onclick="feeReport(\'month\')">Monthly</button> <button class="btn sm" onclick="feeSettlementPlan()">Next settlement run</button> <button class="btn sm" onclick="feeApproveAwaiting()">Approve awaiting</button> <button class="btn sm" onclick="feeStartRun()">Start run</button> <button class="btn sm" onclick="feeConfirmBatch()">Confirm transfer sent</button> <button class="btn sm" onclick="feeFailBatch()">Transfer failed</button></div><div id="feePvOut"></div>';
     html+='<div class="fin-section">Change log (cannot be edited)</div><div class="tblwrap"><table class="fin-table"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Reason</th></tr></thead><tbody>'+
       (d.events||[]).map(function(e){ return '<tr><td>'+finDate(e.at)+'</td><td>'+h(String(e.actor||'').slice(0,8))+'</td><td>'+h(e.action)+'</td><td>'+h(e.reason||'')+'</td></tr>'; }).join('')+'</tbody></table></div>';
     return html;

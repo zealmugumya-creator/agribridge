@@ -61,10 +61,22 @@ Existing journals (`payment:`, `settlement:`) are unchanged. New ones are `feeho
 
 Checks that hold after every run: every journal balances; assets = liabilities + profit; the ledger's cash equals an independent bank record; no liability or reserve is negative; the buyer was charged exactly the quote; fees stay under the ceiling; no payout attempt is duplicated; failed transfers post nothing; everything owed to users is zero after final settlement.
 
-## 7. What is not built or not proven
-- The simulator copies the database rules but is not the database. Migration 0040 and the live SQL functions are untested on a real Postgres.
-- **Transport fee is not collected at checkout today**, so the transporter side only works once the buyer pays the delivery fee through checkout (business decision plus a checkout change). Not wired.
-- No payout provider API is integrated. Settlement is planned and recorded, but a person still sends the transfer until an MTN/Airtel disbursement adapter exists (needs go-live). The admin preview endpoints move no money.
-- The database-side orchestration (creating `payout_attempts`, approving, running) is specified by the simulator and migration but not yet wired into `app.py`.
-- Provider costs are estimates until you enter contract rates. Actual provider fees must be booked from statements (`gwfee`).
-- Refund route fix (audit section 7) not applied.
+## 7. How it is wired (all dark: the fee engine must be ON, and migration 0040 applied)
+| Step | Code |
+|---|---|
+| Admin approves payouts | `POST /api/mgmt-ab19/finance/settlement/approve` creates `pending` attempts |
+| Scheduled run | `POST .../settlement/run` (dry run unless `dry_run:false`) groups by person, moves to `processing`, returns batch keys |
+| Operator sends the transfer | outside the system (no provider API is integrated) |
+| Confirm | `POST .../settlement/confirm` with the provider reference and fee: settles each payout through the existing `settlement:` path, marks attempts `successful`, books ONE transfer fee |
+| Transfer failed | `POST .../settlement/fail` then `.../requeue`; nothing was posted |
+| Reserves | posted automatically after each farmer settlement (`reserve:fee:<payout>`) and transporter settlement |
+| Transporter payout | created at delivery confirmation only if the buyer's transport fee was collected |
+| Refunds | `recognise_refund` runs before the existing refund journal: unpaid farmer money moves to the refund liability, paid money comes from the refund reserve, any shortfall is a booked loss |
+| Reports | `.../finance/distribution/report` and the Fees tab |
+
+## 8. What is not built or not proven
+- The simulator copies the database rules but is not the database. Migrations 0039 and 0040 have not run on a real Postgres.
+- **Transport fee is still not collected at checkout**, so transporter payouts stay inert (`transport_fee_not_collected`). Collecting it is a business decision plus a checkout change.
+- No payout provider API is integrated; an operator still sends each transfer. Automatic initiation needs an MTN or Airtel disbursement adapter (needs go-live approval).
+- Provider costs are estimates until you enter contract rates; actual provider fees must be entered from statements.
+- The new routes are tested with fakes and unit tests, not against live Supabase.

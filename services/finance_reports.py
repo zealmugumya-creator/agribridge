@@ -27,7 +27,7 @@ RESERVES = ("REFUND_RESERVE", "DISPUTE_RESERVE", "LOGISTICS_RESERVE")
 LIABILITIES = ("FARMER_PAYABLE", "TRANSPORTER_PAYABLE", "CUSTOMER_REFUND_PAYABLE",
                "SUSPENSE_OVERPAYMENT", "BUYER_FEE_HELD")
 CASH = ("PROVIDER_CLEARING", "COD_CASH_HELD")
-RECEIPT_KINDS = ("customer_payment", "cod_payment")
+RECEIPT_KINDS = ("customer_payment", "cod_collection", "cod_payment")
 
 
 def _amt(v) -> Decimal:
@@ -64,7 +64,7 @@ def period_report(journals: list[dict], start: datetime, end: datetime) -> dict:
         if j.get("kind") in RECEIPT_KINDS:
             value += sum((_amt(l["amount"]) for l in j["lines"] if l["side"] == "debit"), ZERO)
             receipts += 1
-        if j.get("kind") == "refund_payment":
+        if j.get("kind") in ("customer_refund", "refund_payment"):
             refunds += sum((_amt(l["amount"]) for l in j["lines"] if l["side"] == "debit"), ZERO)
             refund_count += 1
     gross_rev = sum((flow[a] for a in REVENUE), ZERO) + sum(

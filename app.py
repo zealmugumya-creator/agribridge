@@ -35,7 +35,7 @@ try:  # cryptography >= 43 keeps TripleDES in `decrepit`; older releases in `pri
 except ImportError:  # pragma: no cover - depends on the pinned cryptography version
     from cryptography.hazmat.primitives.ciphers.algorithms import TripleDES as _TripleDES
 
-from services import business, distribution, fee_service, fees, finance, finance_reports, ledger, monitoring
+from services import business, distribution, settlement_service, fee_service, fees, finance, finance_reports, ledger, monitoring
 
 # ── AgriBridge service modules (isolated integrations, Phase 10) ──────────────
 from services.account import AccountService
@@ -1912,6 +1912,11 @@ def admin_settle_payout(payout_id):
         return jsonify({'error': 'Provider reference must be 1-120 printable characters',
                         'code': 'provider_ref_invalid'}), 400
 
+    return _settle_payout_core(payload, payout_id, provider, provider_ref)
+
+
+def _settle_payout_core(payload, payout_id, provider, provider_ref):
+    """Shared by the single-payout route and the batch confirmation. Idempotent."""
     payouts, payout_err = _fin_read(
         'payouts', _FIN_PAYOUT_SELECT, {'id': f'eq.{payout_id}'}, limit=1)
     if payout_err:
@@ -2040,6 +2045,15 @@ def admin_settle_payout(payout_id):
     except Exception as exc:  # noqa: BLE001
         log.error('fees.earn_exception', payout_id=payout_id, error=type(exc).__name__)
 
+    # Reserves: part of the fee income moves into restricted balances (never profit).
+    # Dark unless the fee engine is on; idempotent (`reserve:fee:<payout_id>`).
+    try:
+        _res = settlement_service.post_reserves_for_payout(SUPA, payout_id=payout_id, order_id=order_id, actor=actor)
+        if not _res.get('ok'):
+            _log_system_event('reserve_post_failed', {'payout_id': payout_id, 'error': _res.get('error')}, severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('reserves.exception', payout_id=payout_id, error=type(exc).__name__)
+
     # False means a concurrent request already moved the payout out of pending;
     # both requests used the same idempotent settlement reference.
     already_settled = marked.data is False
@@ -2071,6 +2085,149 @@ def admin_settle_payout(payout_id):
         'commission': f"{posting.summary['commission']:.2f}",
         'net': f"{posting.summary['net']:.2f}",
     })
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# SETTLEMENT LIFECYCLE (approve -> run -> confirm | fail). No provider API is called:
+# an operator sends the transfer, then confirms with the provider reference.
+# Every route needs an admin token and a written reason; all of it is audited.
+# ══════════════════════════════════════════════════════════════════════════════
+def _settlement_guard():
+    payload, err = verify_token(required_role='admin')
+    if err:
+        return None, err
+    if not settlement_service.engine_on(SUPA):
+        return None, (jsonify({'error': 'The fee engine is off; settlement automation is not active',
+                               'code': 'engine_off'}), 409)
+    return payload, None
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/approve', methods=['POST'])
+@rate_limit(max_req=30, window=60)
+def admin_settlement_approve():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    ids = data.get('payout_ids') or []
+    if not isinstance(ids, list) or not ids or len(ids) > 200:
+        return jsonify({'error': 'payout_ids must be a list of 1-200 ids'}), 400
+    actor = _fee_actor(payload)
+    out = []
+    for pid in ids:
+        try:
+            uuid.UUID(str(pid))
+        except (ValueError, TypeError):
+            return jsonify({'error': f'Invalid payout id: {str(pid)[:40]}'}), 400
+        rows = SUPA.select('payouts', {'id': f'eq.{pid}'}, limit=1)
+        kind, row = 'farmer', rows[0] if rows else None
+        payee = (row or {}).get('farmer_id')
+        if not row:
+            rows = SUPA.select('transporter_payouts', {'id': f'eq.{pid}'}, limit=1)
+            kind, row = 'transporter', rows[0] if rows else None
+            payee = (row or {}).get('transporter_id')
+        if not row or str(row.get('status')) != 'pending':
+            out.append({'payout_id': pid, 'ok': False, 'error': 'not a pending payout'})
+            continue
+        r = settlement_service.approve(SUPA, payee_type=kind, source_id=str(pid), payee_id=str(payee),
+                                       amount=row.get('net_amount'), actor=actor)
+        out.append({'payout_id': pid, **r})
+    supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.approved', 'target': 'payouts',
+                                    'metadata': {'count': len(out), 'ids': [str(i) for i in ids][:50]}})
+    return jsonify({'ok': True, 'results': out})
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/run', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_run():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    dry = data.get('dry_run', True) is not False          # anything but an explicit false is a dry run
+    actor = _fee_actor(payload)
+    res = settlement_service.run(SUPA, dry_run=dry, due=True if data.get('run_now') else None, actor=actor)
+    if not dry:
+        supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.run', 'target': 'payout_attempts',
+                                        'metadata': {'batches': len(res.get('started', []))}})
+    return jsonify(res)
+
+
+def _settle_for_batch(payload):
+    def settle(payee_type, source_id, provider, ref):
+        if payee_type == 'transporter':
+            rows = SUPA.select('transporter_payouts', {'id': f'eq.{source_id}'}, limit=1)
+            if not rows:
+                return False, 'transporter payout not found'
+            orders = SUPA.select('orders', {'id': f'eq.{rows[0].get("order_id")}'}, limit=1)
+            cash = orders and str(orders[0].get('payment_method') or '').lower() == 'cash'
+            channel = ledger.ACCOUNT_COD_CASH_HELD if cash else ledger.ACCOUNT_PROVIDER_CLEARING
+            return settlement_service.settle_transporter(SUPA, payout_id=source_id, provider=provider,
+                                                         provider_ref=ref, channel=channel, actor=_fee_actor(payload))
+        resp = _settle_payout_core(payload, source_id, provider, ref)
+        r = resp[0] if isinstance(resp, tuple) else resp
+        code = resp[1] if isinstance(resp, tuple) else r.status_code
+        body = r.get_json() or {}
+        return (code < 300 and bool(body.get('ok'))), str(body.get('error') or body.get('code') or '')
+    return settle
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/confirm', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_confirm():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    key = str(data.get('batch_key') or '')[:200]
+    provider = str(data.get('provider') or '').strip()[:40]
+    ref = str(data.get('provider_ref') or '').strip()
+    if not key or not provider or not ref or len(ref) > 120 or not all(32 <= ord(c) < 127 for c in ref):
+        return jsonify({'error': 'batch_key, provider and a printable provider_ref are required'}), 400
+    try:
+        fee = ledger.money(data.get('provider_fee') or 0)
+    except ledger.LedgerError:
+        return jsonify({'error': 'provider_fee is not a valid amount'}), 400
+    actor = _fee_actor(payload)
+    res = settlement_service.confirm(SUPA, batch_key=key, provider=provider, provider_ref=ref,
+                                     provider_fee=fee, actor=actor, settle=_settle_for_batch(payload))
+    supa_insert('admin_audit_log', {'actor': actor, 'action': 'settlement.confirmed', 'target': key,
+                                    'metadata': {'provider': provider, 'provider_ref': ref, 'ok': res.get('ok')}})
+    return jsonify(res), (200 if res.get('ok') or res.get('code') != 'batch_not_found' else 404)
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/fail', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_fail():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    key, why = str(data.get('batch_key') or '')[:200], str(data.get('error') or '').strip()
+    if not key or len(why) < 3:
+        return jsonify({'error': 'batch_key and the reason it failed are required'}), 400
+    res = settlement_service.fail(SUPA, batch_key=key, error=why)
+    supa_insert('admin_audit_log', {'actor': _fee_actor(payload), 'action': 'settlement.failed', 'target': key,
+                                    'metadata': {'error': why[:300]}})
+    return jsonify(res)
+
+
+@app.route('/api/mgmt-ab19/finance/settlement/requeue', methods=['POST'])
+@rate_limit(max_req=10, window=60)
+def admin_settlement_requeue():
+    payload, err = _settlement_guard()
+    if err:
+        return err
+    data = request.get_json(force=True, silent=True) or {}
+    attempt = str(data.get('attempt_id') or '')
+    try:
+        uuid.UUID(attempt)
+    except (ValueError, TypeError):
+        return jsonify({'error': 'attempt_id must be a valid id'}), 400
+    res = settlement_service.requeue(SUPA, attempt_id=attempt)
+    supa_insert('admin_audit_log', {'actor': _fee_actor(payload), 'action': 'settlement.requeued',
+                                    'target': attempt, 'metadata': {}})
+    return jsonify(res), (200 if res.get('ok') else 409)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2480,6 +2637,11 @@ def admin_settlement_plan():
     payload, err = verify_token(required_role='admin')
     if err:
         return err
+    if settlement_service.engine_on(SUPA):
+        res = settlement_service.run(SUPA, dry_run=True, due=True)
+        return jsonify({'ok': True, 'settlement': settlement_service.current_params(SUPA).get('settlement'),
+                        'would_pay': res['batches'], 'held_back': res['skipped'], 'next_run': res['next_run'],
+                        'note': 'Preview only. Approvals are applied; no payout is started.'})
     schedule = fee_service.get_current_schedule(SUPA)
     params = fees.merge_with_defaults(schedule['params'] if schedule else None)
     pays, perr = _fin_read('payouts', _FIN_PAYOUT_SELECT, {'status': 'eq.pending'}, limit=2000)
@@ -2862,6 +3024,17 @@ def admin_refund_order(order_id):
     if not inserted_refund or not isinstance(inserted_refund, list) or not inserted_refund[0].get('id'):
         return jsonify({'error': 'could not create refund record'}), 500
     refund_id = inserted_refund[0]['id']
+
+    # Fee engine: make the books ready (move unpaid farmer money to the refund liability, or fund
+    # it from the refund reserve). Dark unless the engine is on; idempotent on the refund id.
+    try:
+        _rec = settlement_service.recognise_refund(SUPA, order_ref=order_ref, amount=amount,
+                                                   refund_id=str(refund_id), actor=admin_uid)
+        if not _rec.get('ok'):
+            _log_system_event('refund_recognition_failed', {'refund_id': str(refund_id), 'error': _rec.get('error')},
+                              severity='error')
+    except Exception as exc:  # noqa: BLE001
+        log.error('refund.recognition_exception', refund_id=str(refund_id), error=type(exc).__name__)
 
     # ── 6. Post reversing ledger journal ─────────────────────────────────────
     # debit  CUSTOMER_REFUND_PAYABLE  (liability being discharged)
@@ -6562,6 +6735,18 @@ def admin_confirm_delivery(order_id):
         log.error('delivery.confirm_failed', order_id=order_id, delivery_updated=False)
         return jsonify({'error': 'Delivery confirmation was incomplete. Retry once the backend is reachable.',
                         'code': 'delivery_confirmation_failed'}), 503
+
+    # Transporter payout: created only when the engine is on AND the buyer's transport fee was
+    # actually collected; otherwise there is nothing to pay a driver from.
+    try:
+        _dv = supa_get('deliveries', {'order_id': f'eq.{order_id}',
+                                      'select': 'id,transporter_id,transport_fee_ugx'}, limit=1) or []
+        if _dv and _dv[0].get('transporter_id') and _dv[0].get('transport_fee_ugx'):
+            settlement_service.create_transporter_payout(
+                SUPA, delivery_id=_dv[0]['id'], order_id=order_id, transporter_id=_dv[0]['transporter_id'],
+                transport_fee=_dv[0]['transport_fee_ugx'], payment_ref=str(order.get('payment_ref') or ''))
+    except Exception as exc:  # noqa: BLE001
+        log.error('transporter_payout.exception', order_id=order_id, error=type(exc).__name__)
 
     paid = str(order.get('payment_status') or '').lower() == 'paid'
     method = str(order.get('payment_method') or '').lower()
