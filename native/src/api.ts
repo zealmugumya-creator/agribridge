@@ -18,6 +18,7 @@ export type Listing = {
 export type Order = {
   id: string;
   order_ref?: string;
+  payment_ref?: string;
   product?: string;
   quantity?: number;
   status?: string;

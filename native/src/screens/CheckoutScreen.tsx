@@ -49,7 +49,7 @@ export default function CheckoutScreen({ navigation }: any) {
       }
       if (method === 'card') {
         const provider = prov.pesapal ? 'pesapal' : 'flutterwave';
-        const r = await startMomo(provider, o.order_ref, total, phone.trim(), session?.user.email || '');
+        const r = await startMomo(provider, o.order_ref, total + fee, phone.trim(), session?.user.email || '');
         clear();
         if (r.ok && r.link) {
           await WebBrowser.openBrowserAsync(r.link);
@@ -64,7 +64,7 @@ export default function CheckoutScreen({ navigation }: any) {
         return navigation.popToTop();
       }
       const provider = method === 'momo' ? (prov.mtn_momo_direct ? 'mtn_momo_direct' : 'flw_momo_mtn') : prov.airtel_momo_direct ? 'airtel_momo_direct' : 'flw_momo_airtel';
-      const r = await startMomo(provider, o.order_ref, total, phone.trim(), session?.user.email || '');
+      const r = await startMomo(provider, o.order_ref, total + fee, phone.trim(), session?.user.email || '');
       if (!r.ok) {
         clear();
         Alert.alert('Order saved, payment not started', (r.error || 'Could not start payment') + '. Find your order under Orders to pay again or choose cash.');
