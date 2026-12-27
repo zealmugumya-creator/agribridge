@@ -1,5 +1,6 @@
 import React from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { Button, Center, ugx } from '../ui';
 import { useCart } from '../cart';
 import { useI18n } from '../i18n';
@@ -7,9 +8,9 @@ import { useI18n } from '../i18n';
 export default function CartScreen({ navigation }: any) {
   const { lines, setQty, total } = useCart();
   const { t } = useI18n();
-  if (!lines.length) return <Center><Text style={{ color: '#667' }}>{t('empty')}</Text></Center>;
+  if (!lines.length) return <Center><Text style={{ color: '#8FA79A' }}>{t('empty')}</Text></Center>;
   return (
-    <View style={{ flex: 1, backgroundColor: '#F4FAF5' }}>
+    <View style={{ flex: 1, backgroundColor: '#050B08' }}>
       <FlatList
         data={lines}
         keyExtractor={(l) => l.id}
@@ -35,11 +36,11 @@ export default function CartScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 12, padding: 12, marginBottom: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0e1a13', borderRadius: 12, padding: 12, marginBottom: 10 },
   name: { fontWeight: '700', fontSize: 16 },
-  meta: { color: '#667' },
-  step: { fontSize: 26, paddingHorizontal: 14, color: '#1B7F3B' },
+  meta: { color: '#8FA79A' },
+  step: { fontSize: 26, paddingHorizontal: 14, color: '#17E06B' },
   qty: { fontSize: 16, fontWeight: '700', minWidth: 24, textAlign: 'center' },
-  foot: { padding: 16, backgroundColor: '#fff' },
+  foot: { padding: 16, backgroundColor: '#0e1a13' },
   total: { fontSize: 18, fontWeight: '800', marginBottom: 10, textAlign: 'center' },
 });

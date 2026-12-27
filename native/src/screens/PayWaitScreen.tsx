@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { payStatus } from '../api';
 import { Button } from '../ui';
 
@@ -38,8 +39,8 @@ export default function PayWaitScreen({ route, navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  c: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#F4FAF5' },
+  c: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#050B08' },
   t: { fontSize: 17, textAlign: 'center', marginTop: 20 },
   big: { fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  sub: { color: '#667', marginTop: 10, textAlign: 'center' },
+  sub: { color: '#8FA79A', marginTop: 10, textAlign: 'center' },
 });

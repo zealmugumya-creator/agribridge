@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { useFocusEffect } from '@react-navigation/native';
 import { farmerOrders, setOrderStatus } from '../api';
 import { Center, ugx } from '../ui';
@@ -25,12 +26,12 @@ export default function ReceivedScreen() {
   if (!rows) return <Center><ActivityIndicator size="large" color="#0B3D1E" /></Center>;
   return (
     <FlatList
-      style={{ backgroundColor: '#F4FAF5' }}
+      style={{ backgroundColor: '#050B08' }}
       contentContainerStyle={{ padding: 12 }}
       data={rows}
       keyExtractor={(o) => o.id}
-      ListHeaderComponent={err ? <Text style={{ color: '#b3261e' }}>{err}</Text> : undefined}
-      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#667', marginTop: 40 }}>No orders yet.</Text>}
+      ListHeaderComponent={err ? <Text style={{ color: '#ff6b6b' }}>{err}</Text> : undefined}
+      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#8FA79A', marginTop: 40 }}>No orders yet.</Text>}
       renderItem={({ item }) => {
         const nx = NEXT[item.status || 'pending'];
         return (
@@ -41,7 +42,7 @@ export default function ReceivedScreen() {
             <View style={s.row}>
               {nx && <Text style={s.act} onPress={() => move(item.id, nx[1])}>{nx[0]}</Text>}
               {(item.status === 'pending' || item.status === 'confirmed') && (
-                <Text style={[s.act, { color: '#b3261e' }]} onPress={() => Alert.alert('Cancel this order?', 'This cannot be undone.', [{ text: 'No' }, { text: 'Cancel order', style: 'destructive', onPress: () => move(item.id, 'cancelled') }])}>Cancel</Text>
+                <Text style={[s.act, { color: '#ff6b6b' }]} onPress={() => Alert.alert('Cancel this order?', 'This cannot be undone.', [{ text: 'No' }, { text: 'Cancel order', style: 'destructive', onPress: () => move(item.id, 'cancelled') }])}>Cancel</Text>
               )}
             </View>
           </View>
@@ -51,9 +52,9 @@ export default function ReceivedScreen() {
   );
 }
 const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10 },
+  card: { backgroundColor: '#0e1a13', borderRadius: 12, padding: 14, marginBottom: 10 },
   name: { fontWeight: '700', fontSize: 16 },
-  meta: { color: '#667', marginTop: 3 },
+  meta: { color: '#8FA79A', marginTop: 3 },
   row: { flexDirection: 'row', gap: 18, marginTop: 10 },
-  act: { color: '#1B7F3B', fontWeight: '700', paddingVertical: 4 },
+  act: { color: '#17E06B', fontWeight: '700', paddingVertical: 4 },
 });

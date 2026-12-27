@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Image, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, Image, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { createListing, uploadPhoto } from '../api';
 import { pickPhoto } from '../photo';
 import { Button } from '../ui';
@@ -26,7 +27,7 @@ export default function AddListingScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       {photo && <Image source={{ uri: photo }} style={{ width: '100%', height: 180, borderRadius: 12, marginBottom: 10 }} />}
       <Button title={photo ? 'Change photo' : 'Add photo'} kind="ghost" onPress={async () => { try { const u = await pickPhoto(); if (u) setPhoto(u); } catch (e: any) { Alert.alert('Photo', e.message); } }} />
       <Text style={s.l}>Produce</Text>
@@ -45,5 +46,5 @@ export default function AddListingScreen({ navigation }: any) {
 }
 const s = StyleSheet.create({
   l: { fontWeight: '700', marginTop: 8, marginBottom: 4 },
-  in: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 12, fontSize: 16 },
+  in: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 12, fontSize: 16 },
 });

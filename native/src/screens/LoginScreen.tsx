@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { useAuth } from '../auth';
 import { Button } from '../ui';
 import { useI18n } from '../i18n';
-import { DARK } from '../config';
 
 export default function LoginScreen({ navigation }: any) {
   const { signIn, signInGoogle } = useAuth();
@@ -33,9 +33,9 @@ export default function LoginScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  wrap: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#F4FAF5' },
-  logo: { fontSize: 34, fontWeight: '800', color: DARK, textAlign: 'center' },
-  tag: { textAlign: 'center', color: '#4a6b55', marginBottom: 28, marginTop: 4 },
-  input: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 14, fontSize: 16, marginBottom: 12 },
-  link: { textAlign: 'center', color: '#1B7F3B', marginTop: 20, textDecorationLine: 'underline' },
+  wrap: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#050B08' },
+  logo: { fontSize: 34, fontWeight: '800', color: '#EAF4EC', textAlign: 'center' },
+  tag: { textAlign: 'center', color: '#8FA79A', marginBottom: 28, marginTop: 4 },
+  input: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 14, fontSize: 16, marginBottom: 12 },
+  link: { textAlign: 'center', color: '#17E06B', marginTop: 20, textDecorationLine: 'underline' },
 });

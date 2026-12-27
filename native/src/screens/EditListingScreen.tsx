@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { updateListing } from '../api';
 import { Button } from '../ui';
 
@@ -19,7 +20,7 @@ export default function EditListingScreen({ route, navigation }: any) {
     setBusy(false);
   };
   return (
-    <ScrollView style={{ backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <Text style={s.l}>Produce</Text><TextInput style={s.in} value={f.crop} onChangeText={set('crop')} />
       <Text style={s.l}>Quantity (kg)</Text><TextInput style={s.in} keyboardType="numeric" value={f.qty} onChangeText={set('qty')} />
       <Text style={s.l}>Price per kg (UGX)</Text><TextInput style={s.in} keyboardType="numeric" value={f.price} onChangeText={set('price')} />
@@ -28,4 +29,4 @@ export default function EditListingScreen({ route, navigation }: any) {
     </ScrollView>
   );
 }
-const s = StyleSheet.create({ l: { fontWeight: '700', marginTop: 8, marginBottom: 4 }, in: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 12, fontSize: 16 } });
+const s = StyleSheet.create({ l: { fontWeight: '700', marginTop: 8, marginBottom: 4 }, in: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 12, fontSize: 16 } });

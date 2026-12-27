@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { track } from '../api';
 import { Button } from '../ui';
 
@@ -15,7 +16,7 @@ export default function TrackScreen({ route }: any) {
   };
   const Row = ({ k, v }: { k: string; v?: string }) => (v ? <Text style={s.row}><Text style={{ fontWeight: '700' }}>{k}: </Text>{v}</Text> : null);
   return (
-    <ScrollView style={{ backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <TextInput style={s.in} placeholder="TRK-… or AB-…" autoCapitalize="characters" value={code} onChangeText={setCode} />
       <Button title="Track" busy={busy} onPress={go} />
       {res?.ok && (
@@ -27,15 +28,15 @@ export default function TrackScreen({ route }: any) {
           <Row k="Driver" v={res.driver_name} />
           <Row k="Vehicle" v={res.vehicle} />
           <Row k="Expected" v={res.estimated_arrival ? new Date(res.estimated_arrival).toLocaleString() : ''} />
-          {!res.rider_assigned && <Text style={{ color: '#667', marginTop: 8 }}>A rider has not been assigned yet.</Text>}
+          {!res.rider_assigned && <Text style={{ color: '#8FA79A', marginTop: 8 }}>A rider has not been assigned yet.</Text>}
         </View>
       )}
     </ScrollView>
   );
 }
 const s = StyleSheet.create({
-  in: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 14, fontSize: 16, marginBottom: 12 },
-  card: { backgroundColor: '#fff', borderRadius: 14, padding: 16, marginTop: 18 },
-  status: { fontSize: 20, fontWeight: '800', color: '#1B7F3B', marginBottom: 8 },
+  in: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 14, fontSize: 16, marginBottom: 12 },
+  card: { backgroundColor: '#0e1a13', borderRadius: 14, padding: 16, marginTop: 18 },
+  status: { fontSize: 20, fontWeight: '800', color: '#17E06B', marginBottom: 8 },
   row: { marginTop: 4, fontSize: 15 },
 });

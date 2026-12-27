@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Linking, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Linking, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import * as Location from 'expo-location';
 import { useFocusEffect } from '@react-navigation/native';
 import { tpAdvance, tpDeliveries, tpLocation, tpProof } from '../api';
@@ -42,9 +43,9 @@ export default function MyDeliveriesScreen() {
   if (!rows) return <Center><ActivityIndicator size="large" color="#0B3D1E" /></Center>;
   return (
     <FlatList
-      style={{ backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 12 }} data={rows} keyExtractor={(d) => d.id}
-      ListHeaderComponent={err ? <Text style={{ color: '#b3261e' }}>{err}</Text> : undefined}
-      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#667', marginTop: 40 }}>No deliveries yet. Claim one under Jobs.</Text>}
+      style={{ backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 12 }} data={rows} keyExtractor={(d) => d.id}
+      ListHeaderComponent={err ? <Text style={{ color: '#ff6b6b' }}>{err}</Text> : undefined}
+      ListEmptyComponent={<Text style={{ textAlign: 'center', color: '#8FA79A', marginTop: 40 }}>No deliveries yet. Claim one under Jobs.</Text>}
       renderItem={({ item }) => {
         const next: string[] = item.next_statuses || [];
         const canProof = item.status === 'in_transit' || item.status === 'at_checkpoint';
@@ -71,7 +72,7 @@ export default function MyDeliveriesScreen() {
   );
 }
 const s = StyleSheet.create({
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginBottom: 10 },
-  t: { fontWeight: '700', fontSize: 16 }, m: { color: '#667', marginTop: 3 }, link: { color: '#1B7F3B', marginTop: 6, fontWeight: '600' },
-  in: { backgroundColor: '#F4FAF5', borderRadius: 10, borderWidth: 1, borderColor: '#cfe3d4', padding: 12, fontSize: 16, marginVertical: 10 },
+  card: { backgroundColor: '#0e1a13', borderRadius: 12, padding: 14, marginBottom: 10 },
+  t: { fontWeight: '700', fontSize: 16 }, m: { color: '#8FA79A', marginTop: 3 }, link: { color: '#17E06B', marginTop: 6, fontWeight: '600' },
+  in: { backgroundColor: '#050B08', borderRadius: 10, borderWidth: 1, borderColor: '#1c3a28', padding: 12, fontSize: 16, marginVertical: 10 },
 });

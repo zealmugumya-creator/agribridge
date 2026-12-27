@@ -1,6 +1,6 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -31,7 +31,11 @@ import SellScreen from './src/screens/SellScreen';
 import ReceivedScreen from './src/screens/ReceivedScreen';
 import AddListingScreen from './src/screens/AddListingScreen';
 import AccountScreen from './src/screens/AccountScreen';
-import { DARK, GREEN } from './src/config';
+import { DARK, GREEN, BG, CARD, BORDER, MUTED, TEXT } from './src/config';
+
+const THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: BG, card: DARK, text: TEXT, border: BORDER, primary: GREEN } };
+const ICON: Record<string, string> = { Market: '🏠', Cart: '🛒', Orders: '📦', Sell: '🌾', Received: '📥', Jobs: '🚚', MyDeliveries: '📍', Earnings: '💰', Products: '🧰', Account: '👤' };
+const tabIcon = ({ route }: any) => ({ focused }: any) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.6 }}>{ICON[route.name] || '•'}</Text>;
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -42,7 +46,7 @@ function Tabs() {
   const farmer = role === 'farmer';
   const { t } = useI18n();
   return (
-    <Tab.Navigator screenOptions={{ tabBarActiveTintColor: GREEN, headerStyle: { backgroundColor: DARK }, headerTintColor: '#fff' }}>
+    <Tab.Navigator screenOptions={({ route }: any) => ({ tabBarActiveTintColor: GREEN, tabBarInactiveTintColor: MUTED, tabBarStyle: { backgroundColor: DARK, borderTopColor: BORDER }, tabBarIcon: tabIcon({ route }), headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT })}>
       <Tab.Screen name="Market" component={HomeScreen} options={{ title: t('market') }} />
       <Tab.Screen name="Cart" component={CartScreen} options={{ title: t('cart'), tabBarBadge: lines.length || undefined }} />
       <Tab.Screen name="Orders" component={OrdersScreen} options={{ title: t('orders') }} />
@@ -59,9 +63,9 @@ function Tabs() {
 
 function Root() {
   const { session, loading } = useAuth();
-  if (loading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color={DARK} /></View>;
+  if (loading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG }}><ActivityIndicator size="large" color={GREEN} /></View>;
   return (
-    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: DARK }, headerTintColor: '#fff' }}>
+    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT, contentStyle: { backgroundColor: BG } }}>
       {session ? (
         <>
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
@@ -92,7 +96,7 @@ export default function App() {
     <SafeAreaProvider>
       <I18nProvider><AuthProvider>
         <CartProvider>
-          <NavigationContainer>
+          <NavigationContainer theme={THEME}>
             <StatusBar style="light" />
             <Root />
           </NavigationContainer>
