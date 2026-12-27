@@ -12,7 +12,10 @@ export type Listing = {
   image_url?: string;
   farmer_id?: string;
   farmer_name?: string;
-  farmers?: { full_name?: string } | null;
+  category?: string;
+  is_organic?: boolean;
+  is_verified?: boolean;
+  farmers?: { full_name?: string; is_verified?: boolean } | null;
 };
 
 export type Order = {
@@ -214,3 +217,6 @@ export const tpEarnings = () => call<any>('/api/transporter/earnings', {}, true)
 export const feeQuote = (items: { farmer_id?: string | null; amount: number }[], payment_method: string) =>
   call<{ enabled: boolean; buyer_fee?: number; buyer_total?: number }>(
     '/api/fees/quote', { method: 'POST', body: JSON.stringify({ items, payment_method }) }, true);
+
+export type LiveRow = { crop: string; avg: number | null; ref_price: number | null; low: number | null; high: number | null; sellers: number; change_pct: number | null };
+export const getLiveBoard = () => call<{ ok: boolean; rows: LiveRow[] }>('/api/market/live');

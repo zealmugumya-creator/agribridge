@@ -20,6 +20,10 @@ import { AuthProvider, useAuth } from './src/auth';
 import { CartProvider, useCart } from './src/cart';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
+import MarketScreen from './src/screens/MarketScreen';
+import PricesScreen from './src/screens/PricesScreen';
+import MoreScreen from './src/screens/MoreScreen';
+import BottomBar from './src/BottomBar';
 import DetailScreen from './src/screens/DetailScreen';
 import CartScreen from './src/screens/CartScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
@@ -46,17 +50,21 @@ function Tabs() {
   const farmer = role === 'farmer';
   const { t } = useI18n();
   return (
-    <Tab.Navigator screenOptions={({ route }: any) => ({ tabBarActiveTintColor: GREEN, tabBarInactiveTintColor: MUTED, tabBarStyle: { backgroundColor: DARK, borderTopColor: BORDER }, tabBarIcon: tabIcon({ route }), headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT })}>
-      <Tab.Screen name="Market" component={HomeScreen} options={{ title: t('market') }} />
-      <Tab.Screen name="Cart" component={CartScreen} options={{ title: t('cart'), tabBarBadge: lines.length || undefined }} />
-      <Tab.Screen name="Orders" component={OrdersScreen} options={{ title: t('orders') }} />
-      {farmer && <Tab.Screen name="Sell" component={SellScreen} options={{ title: 'My produce' }} />}
-      {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ title: 'Received' }} />}
-      {role === 'transporter' && <Tab.Screen name="Jobs" component={JobsScreen} />}
-      {role === 'transporter' && <Tab.Screen name="MyDeliveries" component={MyDeliveriesScreen} options={{ title: 'My deliveries' }} />}
-      {role === 'transporter' && <Tab.Screen name="Earnings" component={EarningsScreen} />}
-      {role === 'supplier' && <Tab.Screen name="Products" component={SupplierScreen} options={{ title: 'My products' }} />}
-      <Tab.Screen name="Account" component={AccountScreen} options={{ title: t('account') }} />
+    <Tab.Navigator tabBar={(p: any) => <BottomBar {...p} />} screenOptions={{ headerShown: false, headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT }}>
+      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen name="Market" component={MarketScreen} />
+      <Tab.Screen name="Prices" component={PricesScreen} />
+      <Tab.Screen name="More" component={MoreScreen} />
+      {/* Reached from More / Home; the bottom bar only shows the four above */}
+      <Tab.Screen name="Cart" component={CartScreen} options={{ headerShown: true, title: t('cart') }} />
+      <Tab.Screen name="Orders" component={OrdersScreen} options={{ headerShown: true, title: t('orders') }} />
+      {farmer && <Tab.Screen name="Sell" component={SellScreen} options={{ headerShown: true, title: 'My produce' }} />}
+      {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ headerShown: true, title: 'Received' }} />}
+      {role === 'transporter' && <Tab.Screen name="Jobs" component={JobsScreen} options={{ headerShown: true }} />}
+      {role === 'transporter' && <Tab.Screen name="MyDeliveries" component={MyDeliveriesScreen} options={{ headerShown: true, title: 'My deliveries' }} />}
+      {role === 'transporter' && <Tab.Screen name="Earnings" component={EarningsScreen} options={{ headerShown: true }} />}
+      {role === 'supplier' && <Tab.Screen name="Products" component={SupplierScreen} options={{ headerShown: true, title: 'My products' }} />}
+      <Tab.Screen name="Account" component={AccountScreen} options={{ headerShown: true, title: t('account') }} />
     </Tab.Navigator>
   );
 }
