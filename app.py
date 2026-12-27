@@ -1635,6 +1635,7 @@ def _at_callback_authorized() -> bool:
 
 
 @app.route('/api/ussd', methods=['POST'])
+@rate_limit(max_req=120, window=60)
 def ussd():
     if not _at_callback_authorized():
         return Response('END', mimetype='text/plain'), 403
@@ -3367,9 +3368,25 @@ def create_listing():
     description  = str(data.get('description', '')).strip()[:300]
     if not crop_name or not quantity_kg or not price_per_kg:
         return jsonify({'error': 'crop_name, quantity_kg and price_per_kg are required'}), 400
+    try:
+        quantity_kg = float(quantity_kg)
+        price_per_kg = float(price_per_kg)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'quantity_kg and price_per_kg must be numbers'}), 400
+    if not (0 < quantity_kg <= LISTING_MAX_QTY):
+        return jsonify({'error': f'quantity_kg must be between 1 and {LISTING_MAX_QTY:,}'}), 400
+    if not (0 < price_per_kg <= LISTING_MAX_PRICE):
+        return jsonify({'error': f'price_per_kg must be between 1 and {LISTING_MAX_PRICE:,}'}), 400
     # Look up farmer profile for phone/name
     farmer_rows = supa_get('farmers', {'id': f'eq.{uid}'}, limit=1) or []
     farmer_info = farmer_rows[0] if farmer_rows else {}
+    # Only farmers (or an admin) may post produce. The role comes from the server's own
+    # records, never from the token's user_metadata.
+    if not farmer_rows and not is_admin_uuid(uid):
+        _role, _src = resolve_account_type(uid)
+        if _role != 'farmer' or _src in ('', 'metadata', 'unreadable'):
+            return jsonify({'error': 'Only farmer accounts can post produce.',
+                            'code': 'farmer_account_required'}), 403
     # Only write columns that exist in public.listings. Farmer names are joined
     # from farmers(full_name) in the marketplace, and source is not stored.
     row = {
@@ -9194,6 +9211,10 @@ def _upsert_payment_tx(order_ref, provider, provider_ref, method, amount,
 
         if existing:
             row_id = existing[0]['id']
+            # A settled row ('paid', 'refunded') is never moved back to an in-flight state
+            # by a late or forged notification.
+            if existing[0].get('status') in ('paid', 'refunded') and status in ('initiated', 'processing'):
+                return row_id
             patch = {'status': status}
             if provider_status is not None:
                 patch['provider_status'] = str(provider_status)[:200]
@@ -10044,13 +10065,15 @@ def pay_webhook_airtel_momo():
       2. Re-verify    — Any success claim triggers a live API status check before
                         marking any order paid. The webhook body alone is never trusted.
     """
-    # ── 1. Token gate ──────────────────────────────────────────────────────────
-    if AIRTEL_WEBHOOK_TOKEN:
-        provided = request.args.get('token', '')
-        if not hmac.compare_digest(provided, AIRTEL_WEBHOOK_TOKEN):
-            log.warning('airtel_momo.webhook.invalid_token',
-                        ip=request.remote_addr, ua=request.headers.get('User-Agent', '')[:200])
-            return jsonify({'ok': False, 'error': 'unauthorized'}), 401
+    # ── 1. Token gate (fail closed: no configured token means no callbacks accepted) ──
+    if not AIRTEL_WEBHOOK_TOKEN:
+        log.error('airtel_momo.webhook.token_not_configured')
+        return jsonify({'ok': False, 'error': 'webhook not configured'}), 503
+    provided = request.args.get('token', '')
+    if not hmac.compare_digest(provided, AIRTEL_WEBHOOK_TOKEN):
+        log.warning('airtel_momo.webhook.invalid_token',
+                    ip=request.remote_addr, ua=request.headers.get('User-Agent', '')[:200])
+        return jsonify({'ok': False, 'error': 'unauthorized'}), 401
 
     body = request.get_json(force=True, silent=True) or {}
     txn       = body.get('transaction') or {}
