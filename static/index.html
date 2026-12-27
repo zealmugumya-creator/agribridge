@@ -10015,8 +10015,22 @@ function lpResetMedia(){ lpRemovePhoto(); lpRemoveVideo(); }
 // Only the farmer's own draft text, no session or payment data. Losing a typed
 // description to a locked phone is the kind of thing that stops listings.
 var LP_DRAFT = 'ab_listing_draft';
-var LP_TEXT_FIELDS = ['lpCrop','lpCat','lpQty','lpPrice','lpDistrict','lpDesc','lpSaleUnit','lpMinOrder'];
+var LP_TEXT_FIELDS = ['lpCrop','lpCropOther','lpCat','lpQty','lpPrice','lpDistrict','lpDesc','lpSaleUnit','lpMinOrder'];
 var LP_FLAG_FIELDS = ['lpDelivery','lpPayMomo','lpPayCash','lpPayBank'];
+// "Other" in the crop list reveals a box for the farmer to type the crop name;
+// the typed name is what gets listed.
+function lpCropValue(){
+  var v=(document.getElementById('lpCrop')||{}).value||'';
+  if (v==='Other') return ((document.getElementById('lpCropOther')||{}).value||'').trim();
+  return v;
+}
+function lpCropChanged(){
+  var sel=document.getElementById('lpCrop'), o=document.getElementById('lpCropOther');
+  if(!sel||!o) return;
+  var other=sel.value==='Other';
+  o.style.display=other?'block':'none';
+  if(other){ try{ o.focus(); }catch(e){} }
+}
 function lpBindDraft(){
   if (window._lpDraftBound) return;
   var m = document.getElementById('listProduceModal');
@@ -10057,6 +10071,7 @@ function lpRestoreDraft(){
     if (id === 'lpDistrict' && el.value && currentUser && el.value === currentUser.district) { /* keep profile default */ }
     el.value = d[id]; filled++;
   });
+  try{ lpCropChanged(); }catch(e){}
   LP_FLAG_FIELDS.forEach(function (id) {
     var el = document.getElementById(id);
     if (el && typeof d[id] === 'boolean') el.checked = d[id];
@@ -10094,7 +10109,7 @@ function fhMediaPill(l){
 }
 
 async function submitListProduceCore() {
-  const crop=document.getElementById('lpCrop')?.value, cat=document.getElementById('lpCat')?.value;
+  const crop=lpCropValue(), cat=document.getElementById('lpCat')?.value;
   const qty=parseFloat(document.getElementById('lpQty')?.value), price=parseFloat(document.getElementById('lpPrice')?.value);
   const district=document.getElementById('lpDistrict')?.value, organic=document.getElementById('lpOrganic')?.checked;
   const desc=document.getElementById('lpDesc')?.value;
@@ -14625,10 +14640,15 @@ window.addEventListener('offline', function() {
 // capture window.submitListProduce — function declarations hoist, so that would be
 // the wrapper itself and every click would loop until the rate limit tripped.
 function submitListProduce() {
-  var crop  = sanitiseInput((document.getElementById('lpCrop')||{}).value, 100);
+  var crop  = sanitiseInput(lpCropValue(), 100);
   var qty   = parseFloat((document.getElementById('lpQty')||{}).value||0);
   var price = parseFloat((document.getElementById('lpPrice')||{}).value||0);
-  if (!crop)    { showToast('Please select a crop type'); return; }
+  if (!crop)    {
+    var cs = document.getElementById('lpCrop');
+    if (cs && cs.value === 'Other') { showToast('Type the name of your crop'); try{ document.getElementById('lpCropOther').focus(); }catch(e){} }
+    else showToast('Please select a crop type');
+    return;
+  }
   if (!(qty > 0)) {
     // The "How do you sell?" box lower down only sets a minimum order, so a
     // number typed there never counts as stock. Point at the real field.
@@ -17275,7 +17295,8 @@ function reg2SelectRole(val){
     <h3>🌾 List Your Produce</h3>
     <div class="form-row">
       <div class="form-group"><label>Crop / Produce</label>
-        <select id="lpCrop"><option value="">Select crop…</option><option>Maize</option><option>Matooke</option><option>Tomatoes</option><option>Cassava</option><option>Coffee</option><option>Beans</option><option>Irish Potato</option><option>Cabbage</option><option>Onions</option><option>Avocado</option><option>Vanilla</option><option>Groundnuts</option><option>Soybeans</option><option>Other</option></select>
+        <select id="lpCrop" onchange="lpCropChanged()"><option value="">Select crop…</option><option>Maize</option><option>Matooke</option><option>Tomatoes</option><option>Cassava</option><option>Coffee</option><option>Beans</option><option>Irish Potato</option><option>Cabbage</option><option>Onions</option><option>Avocado</option><option>Vanilla</option><option>Groundnuts</option><option>Soybeans</option><option>Other</option></select>
+        <input type="text" id="lpCropOther" maxlength="60" placeholder="Type the name of your crop, e.g. Sesame" style="display:none;margin-top:8px">
       </div>
       <div class="form-group"><label>Category</label>
         <select id="lpCat"><option value="staples">Staples / Grains</option><option value="vegetables">Vegetables</option><option value="fruits">Fruits</option><option value="cash crops">Cash Crops</option></select>
