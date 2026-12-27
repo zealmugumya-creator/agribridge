@@ -24,6 +24,7 @@ import DetailScreen from './src/screens/DetailScreen';
 import CartScreen from './src/screens/CartScreen';
 import CheckoutScreen from './src/screens/CheckoutScreen';
 import PayWaitScreen from './src/screens/PayWaitScreen';
+import PayRetryScreen from './src/screens/PayRetryScreen';
 import OrdersScreen from './src/screens/OrdersScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import SellScreen from './src/screens/SellScreen';
@@ -74,6 +75,7 @@ function Root() {
           <Stack.Screen name="AddProduct" component={AddProductScreen} options={{ title: 'Add product' }} />
           <Stack.Screen name="AddListing" component={AddListingScreen} options={{ title: 'Add produce' }} />
           <Stack.Screen name="PayWait" component={PayWaitScreen} options={{ title: 'Payment', headerBackVisible: false }} />
+          <Stack.Screen name="PayRetry" component={PayRetryScreen} options={{ title: 'Pay for order' }} />
         </>
       ) : (
         <>

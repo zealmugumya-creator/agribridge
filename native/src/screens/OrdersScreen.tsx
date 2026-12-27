@@ -34,11 +34,21 @@ export default function OrdersScreen({ navigation }: any) {
           <View style={{ flexDirection: 'row', gap: 18, marginTop: 8 }}>
             <Text style={s.act} onPress={() => navigation.navigate('Track', { code: item.tracking_code || item.order_ref || '' })}>{t('track')}</Text>
             <Text style={s.act} onPress={() => navigation.navigate('Receipt', { orderId: item.id })}>{t('receipt')}</Text>
+            {canPayAgain(item) && (
+              <Text style={s.act} onPress={() => navigation.navigate('PayRetry', { orderRef: item.payment_ref || item.order_ref, amount: item.total_price ?? item.total_amount ?? 0 })}>Pay now</Text>
+            )}
           </View>
         </View>
       )}
     />
   );
+}
+
+// An order can be paid again while it is unpaid, still open, and has a reference to pay against.
+function canPayAgain(o: Order): boolean {
+  const pay = String(o.payment_status || 'pending').toLowerCase();
+  const st = String(o.status || 'pending').toLowerCase();
+  return pay !== 'paid' && pay !== 'refunded' && st !== 'cancelled' && st !== 'delivered' && !!(o.payment_ref || o.order_ref);
 }
 
 const s = StyleSheet.create({
