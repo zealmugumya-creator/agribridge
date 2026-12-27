@@ -5506,6 +5506,20 @@ const USSD_API = 'https://agribridge-1-og7a.onrender.com';
 // to the publishable key for anonymous/public reads.
 let _authToken = null;
 
+// The signed-in farmer's own row, including phone. Phone is not readable from
+// the table by other users, so the owner reads it through this function.
+// Falls back to the public columns if the function is not installed yet.
+async function sbMyFarmer() {
+  try {
+    var tok = _authToken || localStorage.getItem('ab_jwt') || localStorage.getItem('ab_token') || '';
+    if (tok) {
+      var r = await fetch(SUPA_URL + '/rest/v1/rpc/my_farmer_profile', { method:'POST', cache:'no-store',
+        headers:{ 'apikey':SUPA_KEY, 'Authorization':'Bearer '+tok, 'Content-Type':'application/json' }, body:'{}' });
+      if (r.ok) { var a = await r.json(); if (a && a[0]) return a[0]; }
+    }
+  } catch (e) {}
+  return null;
+}
 async function sb(table, opts = {}) {
   const { method='GET', select='*', filters=[], body, single=false, count=false, minimal=false } = opts;
   let url = `${SUPA_URL}/rest/v1/${table}`;
@@ -12794,7 +12808,7 @@ async function loadFarmerProfile() {
   var id = farmerId();
   if (!id) { el.innerHTML = fhEmpty('🔒', 'Log in to manage your profile', 'Your farm details belong to your AgriBridge account.', 'Log In', "openModal('loginModal')"); return; }
   el.innerHTML = fhSk(3);
-  var row = await sb('farmers', { select: 'full_name,phone,district,sub_county,village,farm_size_acres,crops_grown,is_verified,is_premium,profile_photo,created_at', filters: [['id', 'eq.' + id]], single: true });
+  var row = (await sbMyFarmer()) || await sb('farmers', { select: 'full_name,district,sub_county,village,farm_size_acres,crops_grown,is_verified,is_premium,profile_photo,created_at', filters: [['id', 'eq.' + id]], single: true });
   if (!row) { el.innerHTML = fhErr('We could not load your profile from the server. Check your connection.', 'loadFarmerProfile()'); return; }
   _fprRow = row;
   renderFarmerProfile();
@@ -15503,7 +15517,7 @@ async function hydrateUserProfile() {
   if (!currentUser || !currentUser.supaId) return;
   // Only non-PII columns: phone/email are locked down at the DB level. The
   // user's own phone already lives in their auth session (currentUser.phone).
-  var row = await sb('farmers', { select:'full_name,phone,district,profile_photo', filters:[['id','eq.'+currentUser.supaId]], single:true });
+  var row = (await sbMyFarmer()) || await sb('farmers', { select:'full_name,district,profile_photo', filters:[['id','eq.'+currentUser.supaId]], single:true });
   if (!row) return;
   if (row.profile_photo) currentUser.avatar_url = row.profile_photo;
   // Always prefer the verified DB name over any local/metadata fallback
