@@ -23,6 +23,8 @@ import HomeScreen from './src/screens/HomeScreen';
 import MarketScreen from './src/screens/MarketScreen';
 import PricesScreen from './src/screens/PricesScreen';
 import MoreScreen from './src/screens/MoreScreen';
+import AnimalsScreen from './src/screens/AnimalsScreen';
+import AnimalDetailScreen from './src/screens/AnimalDetailScreen';
 import BottomBar from './src/BottomBar';
 import DetailScreen from './src/screens/DetailScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -78,6 +80,8 @@ function Root() {
         <>
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
+          <Stack.Screen name="Animals" component={AnimalsScreen} options={{ title: '🐄 Animals' }} />
+          <Stack.Screen name="AnimalDetail" component={AnimalDetailScreen} options={{ title: 'Animal' }} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
  <Stack.Screen name="EditListing" component={EditListingScreen} options={{ title: 'Edit produce' }} />
           <Stack.Screen name="EditProduct" component={EditProductScreen} options={{ title: 'Edit product' }} />

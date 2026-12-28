@@ -58,7 +58,7 @@ export const getMyOrders = () => call<Order[]>('/api/buyer/orders', {}, true);
 export const getProviders = () =>
   call<{ providers: Record<string, boolean>; bank_accounts?: any }>('/api/pay/providers');
 
-export type CartLine = { id: string; name: string; price: number; qty: number; unit: string; farmerId?: string };
+export type CartLine = { id: string; name: string; price: number; qty: number; unit: string; farmerId?: string; category?: 'produce' | 'animal' | 'supply' };
 
 export const createOrder = (items: CartLine[], address: string, method: string) =>
   call<{ order_ref: string; tracking_code?: string; order_id?: string }>(
@@ -75,7 +75,7 @@ export const createOrder = (items: CartLine[], address: string, method: string) 
           unit: i.unit,
           price_per_unit: i.price,
           currency: 'UGX',
-          item_category: 'produce',
+          item_category: i.category || 'produce',
         })),
         delivery_address: address,
         payment_method: method,
@@ -220,3 +220,27 @@ export const feeQuote = (items: { farmer_id?: string | null; amount: number }[],
 
 export type LiveRow = { crop: string; avg: number | null; ref_price: number | null; low: number | null; high: number | null; sellers: number; change_pct: number | null };
 export const getLiveBoard = () => call<{ ok: boolean; rows: LiveRow[] }>('/api/market/live');
+
+export type Animal = {
+  id: string; farmer_id?: string; farmer_name?: string; name: string; species?: string; category?: string;
+  price: number; unit?: string; qty?: number; district?: string; description?: string;
+  health_cert?: boolean; maaif_certified?: boolean; image_url?: string; video_url?: string;
+};
+export async function getAnimals(): Promise<Animal[]> {
+  const { data, error } = await supabase.from('animal_listings')
+    .select('id,farmer_id,farmer_name,name,species,category,price,unit,qty,district,description,health_cert,maaif_certified,status,image_url,video_url,created_at')
+    .eq('status', 'active').order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []) as Animal[];
+}
+export const animalEmoji = (n = '') => {
+  n = n.toLowerCase();
+  if (/cow|cattle|friesian|ankole|bull/.test(n)) return '🐄';
+  if (n.includes('goat')) return '🐐';
+  if (/chicken|broiler|layer|kienyeji|chick/.test(n)) return '🐔';
+  if (/pig|swine|pork/.test(n)) return '🐖';
+  if (/tilapia|fish|catfish/.test(n)) return '🐟';
+  if (n.includes('rabbit')) return '🐇';
+  if (/bee|honey/.test(n)) return '🐝';
+  return '🐾';
+};

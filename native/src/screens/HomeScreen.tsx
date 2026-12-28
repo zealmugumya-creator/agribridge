@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getListings, Listing } from '../api';
 import { ProductCard, SectionHead, GREEN_LIGHT } from '../components';
@@ -81,7 +81,7 @@ export default function HomeScreen({ navigation }: any) {
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.cats}>
           {CATS.map(([k, ic, lbl]) => (
-            <Pressable key={k} style={s.cat} onPress={() => setCat(k)}>
+            <Pressable key={k} style={s.cat} onPress={() => (k === 'livestock' ? navigation.navigate('Animals') : setCat(k))}>
               <View style={[s.catIc, cat === k && s.catOn]}><Text style={{ fontSize: 24 }}>{ic}</Text></View>
               <Text style={[s.catLbl, cat === k && { color: GREEN_LIGHT }]}>{lbl}</Text>
             </Pressable>
@@ -100,7 +100,7 @@ export default function HomeScreen({ navigation }: any) {
                 <Text style={s.promoT}>Animals Marketplace</Text>
                 <Text style={s.promoS}>Cattle, goats and poultry — direct from farmers</Text>
               </View>
-              <Pressable style={s.promoBtn} onPress={() => Linking.openURL('https://agribrige.com')}><Text style={s.promoBtnT}>Browse 🐄</Text></Pressable>
+              <Pressable style={s.promoBtn} onPress={() => navigation.navigate('Animals')}><Text style={s.promoBtnT}>Browse 🐄</Text></Pressable>
             </View>
 
             {more.length ? (<><SectionHead title="More Fresh Picks" onSee={() => navigation.navigate('Market')} />{grid(more)}</>) : null}
