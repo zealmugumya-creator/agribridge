@@ -425,7 +425,7 @@ class TestNoJsErrors:
     LANGS = ["en", "lg", "sw", "fr", "ar", "rw", "rk", "ac"]
 
     @pytest.mark.parametrize("lang", LANGS)
-    def test_no_critical_errors_per_language(self, browser, site):
+    def test_no_critical_errors_per_language(self, browser, site, lang):
         ctx, page, errors = _make_context(browser, site)
         try:
             page.evaluate(f"localStorage.setItem('ab_lang', {json.dumps(lang)})")

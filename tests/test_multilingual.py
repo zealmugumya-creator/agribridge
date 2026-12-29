@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -252,7 +251,8 @@ class TestLocaleHelpers:
 
     def _run(self, p10_js: str, expr: str) -> str:
         """Evaluate expr after loading Phase 10 helpers; return stdout."""
-        import tempfile, os
+        import os
+        import tempfile
         # Provide browser stubs Node doesn't have.
         # Assign helpers to global so bare-name references work after window.X = fn().
         stubs = (
@@ -397,7 +397,8 @@ class TestJsSyntax:
     @pytest.mark.skipif(not _node_available(), reason="node not available")
     def test_all_script_blocks_parse(self):
         """Every <script>...</script> block in index.html must parse without error."""
-        import tempfile, os
+        import os
+        import tempfile
         html = _html()
         blocks = re.findall(r"<script>(.*?)</script>", html, re.DOTALL)
         errors = []
@@ -418,7 +419,8 @@ class TestJsSyntax:
     @pytest.mark.skipif(not _node_available(), reason="node not available")
     def test_admin_script_parses(self):
         """ab19ops.html script block must parse without error."""
-        import tempfile, os
+        import os
+        import tempfile
         ops_html = (ROOT / "static" / "ab19ops.html").read_text(encoding="utf-8")
         m = re.search(r"<script>([\s\S]*?)</script>\s*</body>", ops_html)
         if not m:
