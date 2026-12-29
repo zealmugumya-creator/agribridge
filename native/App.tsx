@@ -67,7 +67,7 @@ const tabIcon = ({ route }: any) => ({ focused }: any) => <Text style={{ fontSiz
 
 const Stack = createNativeStackNavigator();
 const navRef = createNavigationContainerRef<any>();
-const chromeHeader = ({ navigation }: any) => <View><AppHeader navigation={navigation} /><Ticker /></View>;
+const chromeHeader = ({ navigation, back }: any) => <View><AppHeader navigation={navigation} back={back} /><Ticker /></View>;
 const Tab = createBottomTabNavigator();
 
 function Tabs() {
@@ -101,7 +101,7 @@ function Root() {
   const { guest } = useGuest();
   if (loading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG }}><ActivityIndicator size="large" color={GREEN} /></View>;
   return (
-    <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT, contentStyle: { backgroundColor: BG } }}>
+    <Stack.Navigator screenOptions={{ header: chromeHeader, contentStyle: { backgroundColor: BG } }}>
       {session || guest ? (
         <>
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />

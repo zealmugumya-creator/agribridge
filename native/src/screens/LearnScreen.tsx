@@ -71,7 +71,7 @@ export default function LearnScreen(_: any) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 24, fontWeight: '800' }, sub: { color: MUTED, marginTop: 4, fontSize: 14 },
+  h2: { fontSize: 30, fontWeight: '800', backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 24 }, sub: { color: MUTED, fontSize: 17, lineHeight: 24, backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: BORDER, marginBottom: 18 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD },
   chipOn: { backgroundColor: GREEN, borderColor: GREEN }, chipT: { fontSize: 13, fontWeight: '600' },
   card: { backgroundColor: CARD, borderWidth: 1, borderColor: BORDER, borderRadius: 16, marginHorizontal: 16, marginBottom: 14, overflow: 'hidden' },

@@ -155,7 +155,7 @@ export default function DoctorScreen({ navigation, route }: any) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 24, fontWeight: '800' }, sub: { color: MUTED, marginTop: 4, fontSize: 14 },
+  h2: { fontSize: 30, fontWeight: '800', backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 24 }, sub: { color: MUTED, fontSize: 17, lineHeight: 24, backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: BORDER, marginBottom: 18 },
   warn: { color: MUTED, fontSize: 12, lineHeight: 18, marginTop: 8, marginBottom: 14 },
   tabs: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: CARD, alignItems: 'center' },

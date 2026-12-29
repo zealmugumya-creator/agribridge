@@ -79,7 +79,7 @@ export default function CommunityScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 24, fontWeight: '800' }, sub: { color: MUTED, marginTop: 4, fontSize: 14 },
+  h2: { fontSize: 30, fontWeight: '800', backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 24 }, sub: { color: MUTED, fontSize: 17, lineHeight: 24, backgroundColor: '#07170e', marginHorizontal: -16, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: BORDER, marginBottom: 18 },
   tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: GREEN },
   tabOn: { backgroundColor: GREEN },
   post: { flexDirection: 'row', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: BORDER },

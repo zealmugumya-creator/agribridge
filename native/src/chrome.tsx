@@ -12,7 +12,7 @@ const LOGO = require('../assets/logo.png');
 export const firstName = (s: any) => String(s?.user?.user_metadata?.full_name || s?.user?.email || '').split(/[ @]/)[0];
 
 // Top bar of the installed website app: logo + bell on the left, photo and name pill on the right.
-export function AppHeader({ navigation }: any) {
+export function AppHeader({ navigation, back }: any) {
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
   const [unread, setUnread] = React.useState(0);
@@ -23,7 +23,8 @@ export function AppHeader({ navigation }: any) {
   const name = firstName(session);
   return (
     <View style={[s.header, { paddingTop: insets.top + 6 }]}>
-      <Pressable onPress={() => navigation.navigate('Home')}><Image source={LOGO} style={s.logo} resizeMode="contain" /></Pressable>
+      {back ? <Pressable onPress={() => navigation.goBack()} style={s.back}><Text style={{ fontSize: 26, color: '#EAF4EC', marginTop: -3 }}>‹</Text></Pressable> : null}
+      <Pressable onPress={() => navigation.navigate('Tabs', { screen: 'Home' })}><Image source={LOGO} style={s.logo} resizeMode="contain" /></Pressable>
       <Pressable style={s.bell} onPress={() => navigation.navigate('Alerts')}>
         <Text style={{ fontSize: 22 }}>🔔</Text>
         {unread > 0 && <View style={s.badge}><Text style={s.badgeT}>{unread > 99 ? '99+' : unread}</Text></View>}
@@ -93,6 +94,7 @@ export function Floating({ navigate, bottom }: { navigate: (n: string) => void; 
 const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, backgroundColor: '#050B08', borderBottomWidth: 1, borderBottomColor: BORDER + '99' },
   logo: { width: 48, height: 48 },
+  back: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: BORDER, backgroundColor: '#0c150f', alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   bell: { marginLeft: 6, padding: 6 },
   badge: { position: 'absolute', top: 0, right: 0, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   badgeT: { color: INK, fontSize: 10, fontWeight: '800' },

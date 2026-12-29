@@ -120,9 +120,9 @@ export const sc = {
 };
 
 const s = StyleSheet.create({
-  header: { backgroundColor: '#0a1610', borderBottomWidth: 1, borderBottomColor: BORDER, padding: 16, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-  h2: { fontSize: 22, fontWeight: '800' },
-  sub: { color: MUTED, fontSize: 13, marginTop: 4, lineHeight: 18 },
+  header: { backgroundColor: '#07170e', borderBottomWidth: 1, borderBottomColor: BORDER, padding: 18, paddingTop: 26, flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  h2: { fontSize: 30, fontWeight: '800' },
+  sub: { color: MUTED, fontSize: 17, marginTop: 6, lineHeight: 25 },
   card: { backgroundColor: CARD, borderWidth: 1, borderRadius: 14, padding: 16, marginBottom: 12 },
   sectionTitle: { fontSize: 18, fontWeight: '800', marginBottom: 14 },
   tag: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 2, marginBottom: 8 },

@@ -106,8 +106,8 @@ export default function CropsScreen(_: any) {
 }
 
 const s = StyleSheet.create({
-  h2: { fontSize: 22, fontWeight: '800' },
-  sub: { fontSize: 12.5, color: MUTED, marginTop: 4 },
+  h2: { fontSize: 30, fontWeight: '800', backgroundColor: '#07170e', marginHorizontal: -14, paddingHorizontal: 14, paddingTop: 24 },
+  sub: { color: MUTED, fontSize: 17, lineHeight: 24, backgroundColor: '#07170e', marginHorizontal: -14, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 18, borderBottomWidth: 1, borderBottomColor: BORDER, marginBottom: 18 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: CARD, borderWidth: 1, borderColor: BORDER },
   chipOn: { backgroundColor: GREEN, borderColor: GREEN },
   chipT: { fontSize: 13, fontWeight: '700', color: MUTED },
