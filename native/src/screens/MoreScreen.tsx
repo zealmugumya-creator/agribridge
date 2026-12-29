@@ -73,9 +73,13 @@ export default function MoreScreen({ navigation }: any) {
   }
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingBottom: 150 }}>
+      <View style={{ padding: 16, paddingTop: 26, backgroundColor: '#07170e', borderBottomWidth: 1, borderBottomColor: BORDER }}>
+        <Text style={{ fontSize: 32, fontWeight: '800', color: '#fff' }}>My Account</Text>
+      </View>
+      <View style={{ padding: 16 }}>
       <View style={{ alignItems: 'center', marginTop: 8 }}>
-        <Avatar uri={meta.avatar_url} onPress={() => navigation.navigate('Account')} pencil />
+        <Avatar uri={meta.avatar_url} name={meta.full_name || user?.email} onPress={() => navigation.navigate('Account')} pencil />
         <Text style={s.name}>{meta.full_name || user?.email}</Text>
         <Text style={{ color: MUTED, marginTop: 2, fontSize: 16 }}>{user?.email}</Text>
         <View style={s.verified}><Text style={{ color: GREEN, fontWeight: '700' }}>✅ Verified Account</Text></View>
@@ -90,14 +94,15 @@ export default function MoreScreen({ navigation }: any) {
       <Group title="ACCOUNT" rows={account} nav={navigation} />
       <Group title="LEGAL" rows={legals} nav={navigation} />
       <Pressable style={s.signout} onPress={out}><Text style={{ color: '#ff4d3a', fontWeight: '800', fontSize: 19 }}>Sign Out</Text></Pressable>
+      </View>
     </ScrollView>
   );
 }
 
-function Avatar({ uri, onPress, pencil }: { uri?: string; onPress: () => void; pencil?: boolean }) {
+function Avatar({ uri, onPress, pencil, name }: { uri?: string; onPress: () => void; pencil?: boolean; name?: string }) {
   return (
     <Pressable onPress={onPress}>
-      {uri ? <Image source={{ uri }} style={s.avatar} /> : <View style={[s.avatar, { backgroundColor: '#12301f', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: 44 }}>👤</Text></View>}
+      {uri ? <Image source={{ uri }} style={s.avatar} /> : <View style={[s.avatar, { backgroundColor: '#0c2a1a', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: 52, color: '#EAF4EC' }}>{String(name || '?').charAt(0).toUpperCase()}</Text></View>}
       <View style={s.cam}><Text style={{ fontSize: 16 }}>{pencil ? '✏️' : '📷'}</Text></View>
     </Pressable>
   );

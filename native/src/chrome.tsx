@@ -31,7 +31,7 @@ export function AppHeader({ navigation }: any) {
       <View style={{ flex: 1 }} />
       {session ? (
         <Pressable style={s.me} onPress={() => navigation.navigate('More')}>
-          {avatar ? <Image source={{ uri: avatar }} style={s.av} /> : <View style={[s.av, { backgroundColor: '#12301f', alignItems: 'center', justifyContent: 'center' }]}><Text>👤</Text></View>}
+          {avatar ? <Image source={{ uri: avatar }} style={s.av} /> : <View style={[s.av, { backgroundColor: '#17e06b', borderWidth: 0, alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: INK, fontWeight: '800', fontSize: 20 }}>{(name || '?').charAt(0).toUpperCase()}</Text></View>}
           <View style={s.pill}><Text style={s.pillT} numberOfLines={1}>{name || 'Me'}</Text></View>
         </Pressable>
       ) : (
