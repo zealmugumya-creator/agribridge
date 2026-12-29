@@ -25,6 +25,19 @@ import PricesScreen from './src/screens/PricesScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import AnimalsScreen from './src/screens/AnimalsScreen';
 import AnimalDetailScreen from './src/screens/AnimalDetailScreen';
+import SupplyScreen from './src/screens/SupplyScreen';
+import SupplyDetailScreen from './src/screens/SupplyDetailScreen';
+import CropsScreen from './src/screens/CropsScreen';
+import DoctorScreen from './src/screens/DoctorScreen';
+import LearnScreen from './src/screens/LearnScreen';
+import CommunityScreen from './src/screens/CommunityScreen';
+import FinanceScreen from './src/screens/FinanceScreen';
+import B2BScreen from './src/screens/B2BScreen';
+import ColdChainScreen from './src/screens/ColdChainScreen';
+import ExportScreen from './src/screens/ExportScreen';
+import UssdScreen from './src/screens/UssdScreen';
+import AboutScreen from './src/screens/AboutScreen';
+import ContactScreen from './src/screens/ContactScreen';
 import BottomBar from './src/BottomBar';
 import DetailScreen from './src/screens/DetailScreen';
 import CartScreen from './src/screens/CartScreen';
@@ -82,6 +95,19 @@ function Root() {
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
           <Stack.Screen name="Animals" component={AnimalsScreen} options={{ title: '🐄 Animals' }} />
           <Stack.Screen name="AnimalDetail" component={AnimalDetailScreen} options={{ title: 'Animal' }} />
+          <Stack.Screen name="Supply" component={SupplyScreen} options={{ title: 'Supply' }} />
+          <Stack.Screen name="SupplyDetail" component={SupplyDetailScreen} options={{ title: 'Product' }} />
+          <Stack.Screen name="Crops" component={CropsScreen} options={{ title: 'Crops' }} />
+          <Stack.Screen name="Doctor" component={DoctorScreen} options={{ title: 'AI Doctor' }} />
+          <Stack.Screen name="Learn" component={LearnScreen} options={{ title: 'Learn' }} />
+          <Stack.Screen name="Community" component={CommunityScreen} options={{ title: 'Community' }} />
+          <Stack.Screen name="Finance" component={FinanceScreen} options={{ title: 'Finance' }} />
+          <Stack.Screen name="B2B" component={B2BScreen} options={{ title: 'B2B Portal' }} />
+          <Stack.Screen name="ColdChain" component={ColdChainScreen} options={{ title: 'Cold Chain' }} />
+          <Stack.Screen name="Export" component={ExportScreen} options={{ title: 'Export' }} />
+          <Stack.Screen name="Ussd" component={UssdScreen} options={{ title: 'USSD' }} />
+          <Stack.Screen name="About" component={AboutScreen} options={{ title: 'About' }} />
+          <Stack.Screen name="Contact" component={ContactScreen} options={{ title: 'Contact' }} />
           <Stack.Screen name="Checkout" component={CheckoutScreen} />
  <Stack.Screen name="EditListing" component={EditListingScreen} options={{ title: 'Edit produce' }} />
           <Stack.Screen name="EditProduct" component={EditProductScreen} options={{ title: 'Edit product' }} />

@@ -17,12 +17,12 @@ export default function MoreScreen({ navigation }: any) {
   if (role === 'farmer') mine.push({ ic: '🌾', label: 'My produce', go: 'Sell' }, { ic: '📥', label: 'Received', go: 'Received' });
   if (role === 'transporter') mine.push({ ic: '🚛', label: 'Jobs', go: 'Jobs' }, { ic: '📍', label: 'My deliveries', go: 'MyDeliveries' }, { ic: '💰', label: 'Earnings', go: 'Earnings' });
   if (role === 'supplier') mine.push({ ic: '🧰', label: 'My products', go: 'Products' });
-  const web = (p: string) => ({ web: WEBSITE + p });
   const site: Item[] = [
-    { ic: '🌿', label: 'Crops', go: web('') }, { ic: '🩺', label: 'AI Doctor', go: web('') },
-    { ic: '🎓', label: 'Learn', go: web('') }, { ic: '🏪', label: 'Supply', go: web('') }, { ic: '💰', label: 'Finance', go: web('') },
-    { ic: '🏢', label: 'B2B', go: web('') }, { ic: '🌱', label: 'Community', go: web('') }, { ic: '❄️', label: 'Cold Chain', go: web('') },
-    { ic: '🌍', label: 'Export', go: web('') }, { ic: '📱', label: 'USSD', go: web('') }, { ic: '💡', label: 'About', go: web('') },
+    { ic: '🌿', label: 'Crops', go: 'Crops' }, { ic: '🩺', label: 'AI Doctor', go: 'Doctor' },
+    { ic: '🎓', label: 'Learn', go: 'Learn' }, { ic: '🏪', label: 'Supply', go: 'Supply' }, { ic: '💰', label: 'Finance', go: 'Finance' },
+    { ic: '🏢', label: 'B2B', go: 'B2B' }, { ic: '🌱', label: 'Community', go: 'Community' }, { ic: '❄️', label: 'Cold Chain', go: 'ColdChain' },
+    { ic: '🌍', label: 'Export', go: 'Export' }, { ic: '📱', label: 'USSD', go: 'Ussd' }, { ic: '💡', label: 'About', go: 'About' },
+    { ic: '✉️', label: 'Contact', go: 'Contact' },
   ];
   const go = (i: Item) => (typeof i.go === 'string' ? navigation.navigate(i.go) : Linking.openURL(i.go.web));
   const grid = (list: Item[]) => (
@@ -40,8 +40,7 @@ export default function MoreScreen({ navigation }: any) {
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Text style={s.h}>All features</Text>
         {grid(mine)}
-        <Text style={s.sec}>More on the website</Text>
-        <Text style={s.note}>These open on agribrige.com for now and are moving into the app.</Text>
+        <Text style={s.sec}>Explore AgriBridge</Text>
         {grid(site)}
       </ScrollView>
     </SafeAreaView>
