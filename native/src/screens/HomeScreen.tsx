@@ -50,20 +50,8 @@ export default function HomeScreen({ navigation }: any) {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: BG }} edges={['top']}>
-      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} tintColor={GREEN} onRefresh={() => { setRefreshing(true); load(); }} />} contentContainerStyle={{ paddingBottom: 24 }}>
-        <View style={s.top}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.locLabel}>📍 DELIVERY TO</Text>
-            <Text style={s.city}>Kampala, Uganda <Text style={{ color: GREEN, fontSize: 13 }}>›</Text></Text>
-          </View>
-          <Pressable style={s.iconBtn} onPress={() => navigation.navigate('Alerts')}><Text style={s.ico}>🔔</Text></Pressable>
-          <Pressable style={s.iconBtn} onPress={() => navigation.navigate('Cart')}>
-            <Text style={s.ico}>🛒</Text>
-            {lines.length ? <View style={s.badge}><Text style={s.badgeT}>{lines.length}</Text></View> : null}
-          </Pressable>
-        </View>
-
+    <SafeAreaView style={{ flex: 1, backgroundColor: BG }} edges={[]}>
+      <ScrollView refreshControl={<RefreshControl refreshing={refreshing} tintColor={GREEN} onRefresh={() => { setRefreshing(true); load(); }} />} contentContainerStyle={{ paddingBottom: 150, paddingTop: 8 }}>
         <View style={s.search}>
           <Text style={s.searchIc}>🔍</Text>
           <TextInput style={s.searchIn} placeholder="Search fresh produce, farmers…" value={q} onChangeText={setQ} />

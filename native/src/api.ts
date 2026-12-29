@@ -244,3 +244,11 @@ export const animalEmoji = (n = '') => {
   if (/bee|honey/.test(n)) return '🐝';
   return '🐾';
 };
+
+export async function myPayouts(): Promise<any[]> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { data, error } = await supabase.from('payouts').select('*').eq('farmer_id', u.user.id).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return data || [];
+}

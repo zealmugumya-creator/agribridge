@@ -62,3 +62,34 @@ const s = StyleSheet.create({
   add: { margin: 10, marginTop: 4, backgroundColor: GREEN, borderRadius: 10, paddingVertical: 9, alignItems: 'center' },
   addT: { color: INK, fontWeight: '800', fontSize: 14 },
 });
+
+// Row-style product card used on the Market page (same as the installed website app).
+export function RowCard({ item, onOpen, onAdd, refPrice }: { item: Listing; onOpen: () => void; onAdd: () => void; refPrice?: number | null }) {
+  const hasImg = !!item.image_url?.startsWith('http');
+  const inStock = item.quantity_kg == null || item.quantity_kg > 0;
+  const pct = refPrice ? Math.round(((item.price_per_kg - refPrice) / refPrice) * 100) : null;
+  return (
+    <Pressable style={r.card} onPress={onOpen}>
+      {hasImg ? <Image source={{ uri: item.image_url }} style={r.img} /> : <View style={[r.img, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#12301f' }]}><Text style={{ fontSize: 40 }}>🌾</Text></View>}
+      <View style={{ flex: 1 }}>
+        <Text style={r.name} numberOfLines={1}>{item.crop_name}</Text>
+        <Text style={r.price}>{ugx(item.price_per_kg)}<Text style={r.per}> /{item.unit || 'kg'}</Text></Text>
+        <Text style={r.sub} numberOfLines={1}>{item.farmers?.full_name || item.farmer_name || 'Ugandan Farmer'}</Text>
+        <Text style={r.sub} numberOfLines={1}>📍 {item.district || 'Uganda'}{item.quantity_kg ? ` · ${item.quantity_kg} kg` : ''}</Text>
+        {pct != null && pct !== 0 ? <Text style={[r.cmp, pct > 0 && { color: '#ffb300' }]}>{Math.abs(pct)}% {pct < 0 ? 'below market ✓' : 'above market'}</Text> : null}
+        <Text style={r.sub}>🚚 Delivers</Text>
+      </View>
+      <Pressable style={[r.plus, !inStock && { opacity: 0.35 }]} disabled={!inStock} onPress={onAdd}><Text style={{ color: INK, fontSize: 34, fontWeight: '300', marginTop: -3 }}>+</Text></Pressable>
+    </Pressable>
+  );
+}
+const r = StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#0c150f', borderWidth: 1, borderColor: BORDER, borderRadius: 26, padding: 16, marginBottom: 14 },
+  img: { width: 110, height: 110, borderRadius: 18 },
+  name: { fontSize: 22, fontWeight: '800', color: '#fff' },
+  price: { fontSize: 24, fontWeight: '800', color: '#17e06b', marginTop: 2 },
+  per: { fontSize: 15, color: MUTED, fontWeight: '500' },
+  sub: { fontSize: 16, color: MUTED, marginTop: 2 },
+  cmp: { fontSize: 16, color: '#17e06b', fontWeight: '700', marginTop: 2 },
+  plus: { width: 62, height: 62, borderRadius: 20, backgroundColor: '#25e87b', alignItems: 'center', justifyContent: 'center', shadowColor: '#17e06b', shadowOpacity: 0.5, shadowRadius: 12, elevation: 6 },
+});

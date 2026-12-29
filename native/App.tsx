@@ -6,6 +6,15 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { I18nProvider, useI18n } from './src/i18n';
+import { useFonts } from 'expo-font';
+import { Syne_700Bold, Syne_800ExtraBold } from '@expo-google-fonts/syne';
+import { PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
+import { AppHeader, Floating, Ticker } from './src/chrome';
+import { GuestProvider, useGuest } from './src/guest';
+import FarmerHomeScreen from './src/screens/FarmerHomeScreen';
+import FarmerEarningsScreen from './src/screens/FarmerEarningsScreen';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { createNavigationContainerRef } from '@react-navigation/native';
 import TrackScreen from './src/screens/TrackScreen';
 import ReceiptScreen from './src/screens/ReceiptScreen';
 import AlertsScreen from './src/screens/AlertsScreen';
@@ -57,6 +66,8 @@ const ICON: Record<string, string> = { Market: '🏠', Cart: '🛒', Orders: '�
 const tabIcon = ({ route }: any) => ({ focused }: any) => <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.6 }}>{ICON[route.name] || '•'}</Text>;
 
 const Stack = createNativeStackNavigator();
+const navRef = createNavigationContainerRef<any>();
+const chromeHeader = ({ navigation }: any) => <View><AppHeader navigation={navigation} /><Ticker /></View>;
 const Tab = createBottomTabNavigator();
 
 function Tabs() {
@@ -65,16 +76,17 @@ function Tabs() {
   const farmer = role === 'farmer';
   const { t } = useI18n();
   return (
-    <Tab.Navigator tabBar={(p: any) => <BottomBar {...p} />} screenOptions={{ headerShown: false, headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT }}>
-      <Tab.Screen name="Home" component={HomeScreen} />
+    <Tab.Navigator tabBar={(p: any) => <BottomBar {...p} />} screenOptions={{ headerShown: true, header: chromeHeader }}>
+      <Tab.Screen name="Home" component={farmer ? FarmerHomeScreen : HomeScreen} />
       <Tab.Screen name="Market" component={MarketScreen} />
       <Tab.Screen name="Prices" component={PricesScreen} />
       <Tab.Screen name="More" component={MoreScreen} />
       {/* Reached from More / Home; the bottom bar only shows the four above */}
       <Tab.Screen name="Cart" component={CartScreen} options={{ headerShown: true, title: t('cart') }} />
       <Tab.Screen name="Orders" component={OrdersScreen} options={{ headerShown: true, title: t('orders') }} />
-      {farmer && <Tab.Screen name="Sell" component={SellScreen} options={{ headerShown: true, title: 'My produce' }} />}
-      {farmer && <Tab.Screen name="Received" component={ReceivedScreen} options={{ headerShown: true, title: 'Received' }} />}
+      {farmer && <Tab.Screen name="FarmerEarnings" component={FarmerEarningsScreen} />}
+      {farmer && <Tab.Screen name="Sell" component={SellScreen} />}
+      {farmer && <Tab.Screen name="Received" component={ReceivedScreen} />}
       {role === 'transporter' && <Tab.Screen name="Jobs" component={JobsScreen} options={{ headerShown: true }} />}
       {role === 'transporter' && <Tab.Screen name="MyDeliveries" component={MyDeliveriesScreen} options={{ headerShown: true, title: 'My deliveries' }} />}
       {role === 'transporter' && <Tab.Screen name="Earnings" component={EarningsScreen} options={{ headerShown: true }} />}
@@ -86,10 +98,11 @@ function Tabs() {
 
 function Root() {
   const { session, loading } = useAuth();
+  const { guest } = useGuest();
   if (loading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: BG }}><ActivityIndicator size="large" color={GREEN} /></View>;
   return (
     <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: DARK }, headerTintColor: TEXT, contentStyle: { backgroundColor: BG } }}>
-      {session ? (
+      {session || guest ? (
         <>
           <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="Detail" component={DetailScreen} options={{ title: 'Produce' }} />
@@ -118,6 +131,8 @@ function Root() {
           <Stack.Screen name="AddListing" component={AddListingScreen} options={{ title: 'Add produce' }} />
           <Stack.Screen name="PayWait" component={PayWaitScreen} options={{ title: 'Payment', headerBackVisible: false }} />
           <Stack.Screen name="PayRetry" component={PayRetryScreen} options={{ title: 'Pay for order' }} />
+          {!session && <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />}
+          {!session && <Stack.Screen name="SignUp" component={SignUpScreen} options={{ title: 'Create account' }} />}
         </>
       ) : (
         <>
@@ -129,17 +144,28 @@ function Root() {
   );
 }
 
+function FloatingHost() {
+  const { session } = useAuth();
+  const { guest } = useGuest();
+  const insets = useSafeAreaInsets();
+  if (!session && !guest) return null;
+  return <Floating bottom={insets.bottom + 92} navigate={(n) => { if (!navRef.isReady()) return; if (n === 'Cart') navRef.navigate('Tabs', { screen: 'Cart' }); else navRef.navigate(n as never); }} />;
+}
+
 export default function App() {
+  const [fontsReady] = useFonts({ Syne_700Bold, Syne_800ExtraBold, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
+  if (!fontsReady) return <View style={{ flex: 1, backgroundColor: BG }} />;
   return (
     <SafeAreaProvider>
-      <I18nProvider><AuthProvider>
+      <I18nProvider><AuthProvider><GuestProvider>
         <CartProvider>
-          <NavigationContainer theme={THEME}>
+          <NavigationContainer theme={THEME} ref={navRef}>
             <StatusBar style="light" />
             <Root />
+            <FloatingHost />
           </NavigationContainer>
         </CartProvider>
-      </AuthProvider></I18nProvider>
+      </GuestProvider></AuthProvider></I18nProvider>
     </SafeAreaProvider>
   );
 }

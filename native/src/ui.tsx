@@ -3,8 +3,16 @@ import { ActivityIndicator, Pressable, StyleSheet, Text as RNText, TextInput as 
 import { GREEN, INK, TEXT, MUTED } from './config';
 
 // Light text by default on the dark theme; any style passed in still wins.
-export const Text = (p: TextProps) => <RNText {...p} style={[{ color: TEXT }, p.style]} />;
-export const TextInput = (p: TextInputProps) => <RNTextInput placeholderTextColor={MUTED} {...p} style={[{ color: TEXT }, p.style]} />;
+// Same faces as the website: Plus Jakarta Sans for text, Syne for headings (set fontFamily: HEAD).
+export const HEAD = 'Syne_800ExtraBold';
+const BODY: Record<string, string> = { '300': 'PlusJakartaSans_400Regular', '400': 'PlusJakartaSans_400Regular', normal: 'PlusJakartaSans_400Regular', '500': 'PlusJakartaSans_500Medium', '600': 'PlusJakartaSans_600SemiBold', '700': 'PlusJakartaSans_700Bold', bold: 'PlusJakartaSans_700Bold', '800': 'PlusJakartaSans_800ExtraBold', '900': 'PlusJakartaSans_800ExtraBold' };
+function face(style: any) {
+  const f: any = StyleSheet.flatten(style) || {};
+  if (f.fontFamily) return { ...f, fontWeight: undefined };
+  return { ...f, fontFamily: BODY[String(f.fontWeight || '400')] || BODY['400'], fontWeight: undefined };
+}
+export const Text = (p: TextProps) => <RNText {...p} style={[{ color: TEXT }, face(p.style)]} />;
+export const TextInput = (p: TextInputProps) => <RNTextInput placeholderTextColor={MUTED} {...p} style={[{ color: TEXT }, face([{ fontFamily: BODY['400'] }, p.style])]} />;
 
 export const ugx = (n: number) => 'UGX ' + Math.round(n || 0).toLocaleString('en-US');
 

@@ -1,100 +1,142 @@
 import React from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { getMyOrders } from '../api';
 import { useAuth } from '../auth';
-import { BG, BORDER, CARD, GREEN, INK, MUTED } from '../config';
-import { Text } from '../ui';
+import { BG, BORDER, GREEN, MUTED, WEBSITE } from '../config';
+import { HEAD, Text, ugx } from '../ui';
 
-type Item = { ic: string; label: string; sub: string; go: string };
+type Row = { ic: string; label: string; sub?: string; go?: string; url?: string; tag?: string; color?: string; onPress?: () => void };
 
 export default function MoreScreen({ navigation }: any) {
   const { session, role, signOut } = useAuth();
   const user: any = session?.user;
-  const name: string = user?.user_metadata?.full_name || user?.email || '';
+  const meta = user?.user_metadata || {};
+  const farmer = role === 'farmer';
+  const [stats, setStats] = React.useState<{ n: string; spent: string; farmers: string }>({ n: '–', spent: '–', farmers: '–' });
+  useFocusEffect(React.useCallback(() => {
+    if (!session || farmer) return;
+    getMyOrders().then((o) => {
+      const paid = o.filter((x) => x.status !== 'cancelled');
+      setStats({ n: String(o.length), spent: ugx(paid.reduce((a, x) => a + Number(x.total_price ?? x.total_amount ?? 0), 0)).replace('UGX ', ''), farmers: String(o.length ? Math.max(1, new Set(o.map((x: any) => x.farmer_id).filter(Boolean)).size) : 0) });
+    }).catch(() => {});
+  }, [session, farmer]));
 
-  const mine: Item[] = [
-    { ic: '🛒', label: 'Cart', sub: 'Items you are buying', go: 'Cart' },
-    { ic: '📦', label: 'Orders', sub: 'Your orders and receipts', go: 'Orders' },
-    { ic: '🚚', label: 'Track', sub: 'Follow a delivery', go: 'Track' },
-    { ic: '🔔', label: 'Alerts', sub: 'Price and order alerts', go: 'Alerts' },
-  ];
-  if (role === 'farmer') mine.push({ ic: '🌾', label: 'My produce', sub: 'Your listings', go: 'Sell' }, { ic: '📥', label: 'Received', sub: 'Orders to fulfil', go: 'Received' });
-  if (role === 'transporter') mine.push({ ic: '🚛', label: 'Jobs', sub: 'Open deliveries', go: 'Jobs' }, { ic: '📍', label: 'My deliveries', sub: 'In progress', go: 'MyDeliveries' }, { ic: '💰', label: 'Earnings', sub: 'What you earned', go: 'Earnings' });
-  if (role === 'supplier') mine.push({ ic: '🧰', label: 'My products', sub: 'Your supplies', go: 'Products' });
+  const out = () => Alert.alert('Sign out?', '', [{ text: 'Cancel' }, { text: 'Sign out', onPress: signOut }]);
+  const legal = (p: string) => Linking.openURL(`${WEBSITE}/legal/${p}.html`).catch(() => {});
 
-  const groups: { title: string; items: Item[] }[] = [
-    { title: 'My activity', items: mine },
-    { title: 'Buy', items: [
-      { ic: '🐄', label: 'Animals', sub: 'Cattle, goats, poultry', go: 'Animals' },
-      { ic: '🏪', label: 'Supply', sub: 'Seeds, feed, tools', go: 'Supply' },
-      { ic: '🏢', label: 'B2B', sub: 'Bulk and business orders', go: 'B2B' },
-    ] },
-    { title: 'Farm tools', items: [
-      { ic: '🌿', label: 'Crops', sub: 'Guides and calendar', go: 'Crops' },
-      { ic: '🩺', label: 'AI Doctor', sub: 'Diagnose crops and animals', go: 'Doctor' },
-      { ic: '🎓', label: 'Learn', sub: 'Training videos', go: 'Learn' },
-      { ic: '🌱', label: 'Community', sub: 'Talk to other farmers', go: 'Community' },
-    ] },
-    { title: 'Grow your business', items: [
-      { ic: '💰', label: 'Finance', sub: 'Loans and advances', go: 'Finance' },
-      { ic: '❄️', label: 'Cold Chain', sub: 'Storage and transport', go: 'ColdChain' },
-      { ic: '🌍', label: 'Export', sub: 'Certificates and buyers', go: 'Export' },
-      { ic: '📱', label: 'USSD', sub: 'Use *789# on any phone', go: 'Ussd' },
-    ] },
-    { title: 'Help', items: [
-      { ic: '💡', label: 'About', sub: 'Our story and FAQ', go: 'About' },
-      { ic: '✉️', label: 'Contact', sub: 'Message or WhatsApp us', go: 'Contact' },
-    ] },
+  const shopping: Row[] = [{ ic: '📦', label: 'My Orders', go: 'Orders' }, { ic: '🚚', label: 'Track Delivery', go: 'Track' }, { ic: '🛒', label: 'My Cart', go: 'Cart' }];
+  if (role === 'transporter') shopping.push({ ic: '🚛', label: 'Jobs', go: 'Jobs' }, { ic: '📍', label: 'My deliveries', go: 'MyDeliveries' }, { ic: '💰', label: 'Earnings', go: 'Earnings' });
+  if (role === 'supplier') shopping.push({ ic: '🧰', label: 'My products', go: 'Products' });
+  const explore: Row[] = [
+    { ic: '🌿', label: 'Crops', go: 'Crops' }, { ic: '🐄', label: 'Animals', go: 'Animals' }, { ic: '🏪', label: 'Supply', go: 'Supply' },
+    { ic: '🩺', label: 'AI Doctor', go: 'Doctor' }, { ic: '🎓', label: 'Learn', go: 'Learn' }, { ic: '🌱', label: 'Community', go: 'Community' },
+    { ic: '💰', label: 'Finance', go: 'Finance' }, { ic: '🏢', label: 'B2B', go: 'B2B' }, { ic: '❄️', label: 'Cold Chain', go: 'ColdChain' },
+    { ic: '🌍', label: 'Export', go: 'Export' }, { ic: '📱', label: 'USSD', go: 'Ussd' }, { ic: '💡', label: 'About', go: 'About' },
   ];
+  const account: Row[] = [
+    { ic: '⚙️', label: 'Settings', go: 'Account' }, { ic: '💡', label: 'Help & Support', go: 'Contact' }, { ic: '🌐', label: 'Language', go: 'Account' },
+    { ic: '📲', label: 'App Installed ✓', tag: 'FREE' },
+  ];
+  const legals: Row[] = [{ ic: '🔒', label: 'Privacy Policy', onPress: () => legal('privacy-policy') }, { ic: '📄', label: 'Terms & Conditions', onPress: () => legal('terms-of-use') }, { ic: '📖', label: 'Legal Centre', onPress: () => legal('index') }];
+
+  if (!session) {
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
+        <Text style={s.name}>Welcome to AgriBridge</Text>
+        <Pressable style={s.login} onPress={() => navigation.navigate('Login')}><Text style={{ color: '#032410', fontWeight: '800', fontSize: 17 }}>Log in or join free</Text></Pressable>
+        <Group title="EXPLORE" rows={explore} nav={navigation} />
+        <Group title="LEGAL" rows={legals} nav={navigation} />
+      </ScrollView>
+    );
+  }
+
+  if (farmer) {
+    const f: Row[] = [
+      { ic: '📞', label: 'Phone number', sub: meta.phone || user?.phone || 'Not set', go: 'Account' },
+      { ic: '📍', label: 'District', sub: meta.district || 'Not set', go: 'Account' },
+    ];
+    return (
+      <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingBottom: 140 }}>
+        <View style={{ alignItems: 'center', paddingVertical: 28, backgroundColor: '#07170e' }}>
+          <Avatar uri={meta.avatar_url} onPress={() => navigation.navigate('Account')} />
+          <Text style={s.name}>{meta.full_name || user?.email}</Text>
+          <Text style={{ color: MUTED, marginTop: 6 }}>Not verified yet</Text>
+        </View>
+        <Section t="MY DETAILS" /><Flat rows={[{ ic: '👤', label: 'Full name', sub: meta.full_name || '—', go: 'Account' }, ...f]} nav={navigation} />
+        <Section t="FARM DETAILS" /><Flat rows={[{ ic: '⏳', label: 'Verification', sub: 'Not verified yet', go: 'Account' }]} nav={navigation} />
+        <Section t="EXPLORE" /><Flat rows={explore} nav={navigation} />
+        <Section t="ACCOUNT" /><Flat rows={[{ ic: '⚙️', label: 'Language & Account', go: 'Account' }, { ic: '💡', label: 'Help & support', go: 'Contact' }, ...legals]} nav={navigation} />
+        <Flat rows={[{ ic: '🚪', label: 'Log out', color: '#ff5a5a', onPress: out }]} nav={navigation} />
+      </ScrollView>
+    );
+  }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: BG }} edges={['top']}>
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
-        <Pressable style={s.me} onPress={() => navigation.navigate(session ? 'Account' : 'Login')}>
-          <View style={s.avatar}><Text style={{ fontSize: 22 }}>{session ? '🙂' : '👤'}</Text></View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.meName} numberOfLines={1}>{session ? name : 'Welcome to AgriBridge'}</Text>
-            <Text style={s.meSub}>{session ? `${['farmer','transporter','supplier'].includes(role) ? role : 'buyer'} account · tap to manage` : 'Log in or join free'}</Text>
-          </View>
-          <Text style={{ color: GREEN, fontSize: 22 }}>›</Text>
-        </Pressable>
-
-        {groups.map((g) => (
-          <View key={g.title}>
-            <Text style={s.sec}>{g.title}</Text>
-            <View style={s.grid}>
-              {g.items.map((i) => (
-                <Pressable key={i.label} style={({ pressed }) => [s.cell, pressed && { opacity: 0.7 }]} onPress={() => navigation.navigate(i.go)}>
-                  <Text style={{ fontSize: 26 }}>{i.ic}</Text>
-                  <Text style={s.lbl} numberOfLines={1}>{i.label}</Text>
-                  <Text style={s.sub} numberOfLines={2}>{i.sub}</Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
+    <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
+      <View style={{ alignItems: 'center', marginTop: 8 }}>
+        <Avatar uri={meta.avatar_url} onPress={() => navigation.navigate('Account')} pencil />
+        <Text style={s.name}>{meta.full_name || user?.email}</Text>
+        <Text style={{ color: MUTED, marginTop: 2, fontSize: 16 }}>{user?.email}</Text>
+        <View style={s.verified}><Text style={{ color: GREEN, fontWeight: '700' }}>✅ Verified Account</Text></View>
+      </View>
+      <View style={s.stats}>
+        {[['Orders', stats.n], ['Total Spent', stats.spent], ['Farmers Supported', stats.farmers]].map(([l, v]) => (
+          <View key={l} style={{ flex: 1, alignItems: 'center' }}><Text style={{ color: GREEN, fontSize: 22, fontWeight: '800' }}>{v}</Text><Text style={{ color: MUTED, textAlign: 'center', fontSize: 15, marginTop: 4 }}>{l}</Text></View>
         ))}
-
-        {session && (
-          <Pressable style={s.out} onPress={() => Alert.alert('Sign out?', '', [{ text: 'Cancel' }, { text: 'Sign out', onPress: signOut }])}>
-            <Text style={{ color: '#ff6b6b', fontWeight: '700' }}>Sign out</Text>
-          </Pressable>
-        )}
-        <Text style={s.ver}>AgriBridge · Farm to table, Uganda</Text>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+      <Group title="SHOPPING" rows={shopping} nav={navigation} />
+      <Group title="EXPLORE" rows={explore} nav={navigation} />
+      <Group title="ACCOUNT" rows={account} nav={navigation} />
+      <Group title="LEGAL" rows={legals} nav={navigation} />
+      <Pressable style={s.signout} onPress={out}><Text style={{ color: '#ff4d3a', fontWeight: '800', fontSize: 19 }}>Sign Out</Text></Pressable>
+    </ScrollView>
   );
 }
 
+function Avatar({ uri, onPress, pencil }: { uri?: string; onPress: () => void; pencil?: boolean }) {
+  return (
+    <Pressable onPress={onPress}>
+      {uri ? <Image source={{ uri }} style={s.avatar} /> : <View style={[s.avatar, { backgroundColor: '#12301f', alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: 44 }}>👤</Text></View>}
+      <View style={s.cam}><Text style={{ fontSize: 16 }}>{pencil ? '✏️' : '📷'}</Text></View>
+    </Pressable>
+  );
+}
+const Section = ({ t }: { t: string }) => <Text style={s.section}>{t}</Text>;
+function RowView({ r, nav, last, flat }: { r: Row; nav: any; last: boolean; flat?: boolean }) {
+  const press = r.onPress || (r.go ? () => nav.navigate(r.go) : r.tag ? undefined : undefined);
+  return (
+    <Pressable onPress={press} style={[flat ? s.flatRow : s.row, !last && { borderBottomWidth: 1, borderBottomColor: BORDER }]}>
+      <View style={s.ic}><Text style={{ fontSize: 24 }}>{r.ic}</Text></View>
+      <View style={{ flex: 1 }}>
+        <Text style={[s.rl, r.color ? { color: r.color } : null]}>{r.label}</Text>
+        {r.sub ? <Text style={{ color: MUTED, fontSize: 16, marginTop: 2 }}>{r.sub}</Text> : null}
+      </View>
+      {r.tag ? <View style={s.free}><Text style={{ color: GREEN, fontWeight: '700', fontSize: 13 }}>{r.tag}</Text></View> : null}
+      {!r.color && (press || r.tag) ? <Text style={{ color: MUTED, fontSize: 22, marginLeft: 8 }}>›</Text> : null}
+    </Pressable>
+  );
+}
+function Group({ title, rows, nav }: { title: string; rows: Row[]; nav: any }) {
+  return (<><Section t={title} /><View style={s.group}>{rows.map((r, i) => <RowView key={r.label + i} r={r} nav={nav} last={i === rows.length - 1} />)}</View></>);
+}
+function Flat({ rows, nav }: { rows: Row[]; nav: any }) {
+  return <View style={{ borderTopWidth: 1, borderBottomWidth: 1, borderColor: BORDER }}>{rows.map((r, i) => <RowView key={r.label + i} r={r} nav={nav} last={i === rows.length - 1} flat />)}</View>;
+}
+
 const s = StyleSheet.create({
-  me: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: CARD, borderWidth: 1, borderColor: GREEN + '55', borderRadius: 18, padding: 14, marginBottom: 4 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#12301f', alignItems: 'center', justifyContent: 'center' },
-  meName: { fontSize: 16, fontWeight: '800', color: '#fff' },
-  meSub: { fontSize: 12, color: MUTED, marginTop: 2, textTransform: 'capitalize' },
-  sec: { fontSize: 13, fontWeight: '800', color: GREEN, marginTop: 20, marginBottom: 8, letterSpacing: 0.6, textTransform: 'uppercase' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cell: { width: '48%', backgroundColor: CARD, borderWidth: 1, borderColor: BORDER, borderRadius: 16, padding: 14, minHeight: 104 },
-  lbl: { fontSize: 14.5, fontWeight: '800', color: '#fff', marginTop: 8 },
-  sub: { fontSize: 11.5, color: MUTED, marginTop: 2, lineHeight: 15 },
-  out: { marginTop: 24, borderWidth: 1, borderColor: '#ff6b6b66', borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
-  ver: { textAlign: 'center', color: MUTED, fontSize: 11, marginTop: 18 },
+  avatar: { width: 112, height: 112, borderRadius: 56, borderWidth: 3, borderColor: GREEN },
+  cam: { position: 'absolute', right: 0, bottom: 4, width: 34, height: 34, borderRadius: 17, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: BG },
+  name: { fontFamily: HEAD, fontSize: 25, color: '#fff', marginTop: 14, textAlign: 'center' },
+  verified: { borderWidth: 1, borderColor: '#1f6b3f', backgroundColor: '#0c2216', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, marginTop: 12 },
+  stats: { flexDirection: 'row', borderWidth: 1, borderColor: BORDER, borderRadius: 24, paddingVertical: 24, marginTop: 24, backgroundColor: '#0a120d' },
+  section: { color: MUTED, fontWeight: '800', letterSpacing: 1.2, fontSize: 15, marginTop: 28, marginBottom: 12, paddingHorizontal: 4 },
+  group: { borderWidth: 1, borderColor: BORDER, borderRadius: 26, backgroundColor: '#0c150f', overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 20, paddingHorizontal: 18, gap: 14 },
+  flatRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 20, paddingHorizontal: 22, gap: 18 },
+  ic: { width: 48, alignItems: 'center' },
+  rl: { fontSize: 19, fontWeight: '700', color: '#fff' },
+  free: { backgroundColor: '#0f3a22', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 },
+  signout: { borderWidth: 1.5, borderColor: '#7a2a22', backgroundColor: '#1a0c0a', borderRadius: 22, paddingVertical: 22, alignItems: 'center', marginTop: 26 },
+  login: { backgroundColor: '#17e06b', borderRadius: 16, paddingVertical: 16, alignItems: 'center', marginTop: 16 },
 });
