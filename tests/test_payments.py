@@ -109,7 +109,11 @@ def _webhook(client, monkeypatch, verified, owed=50000):
     updates, postings = [], []
     monkeypatch.setattr(app_mod, "supa_get", lambda *a, **k: [
         {"id": "o1", "total_price": owed, "buyer_id": None, "status": "pending"}])
-    monkeypatch.setattr(app_mod, "supa_update", lambda *a, **k: updates.append(a) or True)
+    # payment_transactions rows are the receipt audit trail (written for every verified
+    # webhook, paid or not); what these tests pin is which ORDER rows get marked paid.
+    monkeypatch.setattr(
+        app_mod, "supa_update",
+        lambda *a, **k: (updates.append(a) if a[0] != "payment_transactions" else None) or True)
     monkeypatch.setattr(app_mod, "_discord_notify", lambda *a, **k: None)
     monkeypatch.setattr(app_mod, "_send_payment_receipt", lambda *a, **k: None)
 

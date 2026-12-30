@@ -36,7 +36,9 @@ def test_health_ok_when_db_reachable(client, monkeypatch):
     r = client.get("/health")
     assert r.status_code == 200
     body = r.get_json()
-    assert body["status"] == "ok" and body["supabase_connected"] is True
+    assert body["status"] == "ok" and body["db"] == "connected"
+    # FINDING-007: the public endpoint must not describe the service wiring.
+    assert "supabase_connected" not in body
 
 
 def test_health_degraded_when_db_unreachable(client, monkeypatch):
