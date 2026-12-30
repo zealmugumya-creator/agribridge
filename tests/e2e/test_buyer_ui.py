@@ -198,8 +198,11 @@ def _enter(page, site):
 
 def test_home_renders_listing_data_and_only_real_ratings(env):
     page, _ = env
-    cards = page.locator("#homeProdGrid .prod-card")
-    assert cards.count() == 6
+    # The home feed is a shuffled mix now: 4 featured slots plus up to 3 more in
+    # "popular". The 7 in-stock produce rows are therefore all shown, in random order.
+    assert page.locator("#homeProdGrid .prod-card").count() == 4
+    cards = page.locator("#homeProdGrid .prod-card, #homePopularGrid .prod-card")
+    assert cards.count() == 7
     names = cards.locator(".prod-card-name").all_inner_texts()
     assert "Tomatoes" in names
     assert "Sold Out Maize" not in names           # out-of-stock listings leave the buyer feed
@@ -223,7 +226,7 @@ def test_signed_in_buyer_lands_on_the_shopping_home(env):
     page.wait_for_function("(document.querySelector('.page.active')||{}).id === 'page-home'",
                            timeout=5000, polling=100)
     assert page.evaluate("getCurrentRole()") == "vendor"
-    assert page.locator("#homeProdGrid .prod-card").count() == 6
+    assert page.locator("#homeProdGrid .prod-card").count() == 4   # featured slots; the rest sit in "popular"
 
 
 def test_detail_shows_real_listing_facts_and_disables_out_of_stock(env):
