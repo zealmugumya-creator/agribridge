@@ -12881,6 +12881,8 @@ function renderFarmerProfile() {
         '<div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.verification') + '</div><div class="fpr-row-sub">' + (verified ? t('profile.verified_by') : t('profile.not_verified')) + '</div></div>' +
       '</div>' +
 
+      ((r.sub_county || r.village) ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">📍</div><div class="fpr-row-body"><div class="fpr-row-label">Farm location</div><div class="fpr-row-sub">' + escHtml([r.sub_county, r.village].filter(Boolean).join(' · ')) + '</div></div></div>' : '') +
+
       (r.farm_size_acres ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">🌾</div><div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.farm_size') + '</div><div class="fpr-row-sub">' + Number(r.farm_size_acres) + ' acres</div></div></div>' : '') +
 
       (r.crops_grown && r.crops_grown.length ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">🌱</div><div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.crops') + '</div><div class="fpr-row-sub">' + escHtml(r.crops_grown.join(', ')) + '</div></div></div>' : '') +
@@ -13002,7 +13004,6 @@ async function saveFarmerProfile() {
     showToast('Could not save your profile — check your connection');
   } finally {
     _fprSaving = false;
-    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.orig || 'Save changes'; }
   }
 }
 async function saveFarmerPhoto(input) {
@@ -15011,11 +15012,12 @@ var ROLE_PAGES = {
            'doctor','supply','community','about','contact'],
   hotel:  ['home','market','b2b','delivery','community','about','contact'],
 };
-// Bottom nav items each role sees
+// Bottom nav items each role sees. The farmer/exporter labels are getters: this table is
+// built before the real t() exists, so a plain t(..) here froze the raw keys ('nav.home').
 var ROLE_NAV = {
   guest:  [{page:'home',icon:'🏠',label:'Home'},{page:'market',icon:'🛒',label:'Browse'},{page:'about',icon:'💡',label:'About'},{page:'contact',icon:'✉️',label:'Contact'}],
-  farmer: [{page:'home',icon:'🏠',label:t('nav.home')},{page:'farmer-produce',icon:'🌾',label:t('nav.produce')},{page:'farmer-orders',icon:'📥',label:t('nav.orders')},{page:'farmer-earnings',icon:'💰',label:t('nav.earnings')},{page:'farmer-profile',icon:'👤',label:t('nav.more')}],
-  exporter: [{page:'home',icon:'🏠',label:t('nav.home')},{page:'farmer-produce',icon:'🌾',label:t('nav.produce')},{page:'farmer-orders',icon:'📥',label:t('nav.orders')},{page:'farmer-earnings',icon:'💰',label:t('nav.earnings')},{page:'farmer-profile',icon:'👤',label:t('nav.more')}],
+  farmer: [{page:'home',icon:'🏠',get label(){return t('nav.home')}},{page:'farmer-produce',icon:'🌾',get label(){return t('nav.produce')}},{page:'farmer-orders',icon:'📥',get label(){return t('nav.orders')}},{page:'farmer-earnings',icon:'💰',get label(){return t('nav.earnings')}},{page:'farmer-profile',icon:'👤',get label(){return t('nav.more')}}],
+  exporter: [{page:'home',icon:'🏠',get label(){return t('nav.home')}},{page:'farmer-produce',icon:'🌾',get label(){return t('nav.produce')}},{page:'farmer-orders',icon:'📥',get label(){return t('nav.orders')}},{page:'farmer-earnings',icon:'💰',get label(){return t('nav.earnings')}},{page:'farmer-profile',icon:'👤',get label(){return t('nav.more')}}],
   vendor: [{page:'home',icon:'🏠',label:'Home'},{page:'market',icon:'🛒',label:'Market'},{page:'prices',icon:'📊',label:'Prices'},{page:'animals',icon:'🐄',label:'Animals'},{page:'delivery',icon:'🚚',label:'Orders'}],
   hotel:  [{page:'home',icon:'🏠',label:'Home'},{page:'b2b',icon:'🏢',label:'B2B Portal'},{page:'market',icon:'🛒',label:'Browse'},{page:'delivery',icon:'🚚',label:'Deliveries'},{page:'contact',icon:'✉️',label:'Support'}],
   supplier:[{page:'home',icon:'🏠',label:'Home'},{page:'dashboard',icon:'🏪',label:'My Store'},{page:'supply',icon:'🌱',label:'Supplies'},{page:'delivery',icon:'🚚',label:'Orders'},{page:'market',icon:'🛒',label:'Market'}],

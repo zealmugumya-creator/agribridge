@@ -369,7 +369,7 @@ def _wait_call(kind, timeout_ms=8000, page=None):
 def test_farmer_nav_is_five_named_tabs_and_sell_is_the_lead_action(farm):
     page, _ = farm
     assert page.locator(".bottom-nav .nav-item span:last-child").all_inner_texts() == \
-        ["Home", "Produce", "Orders", "Earnings", "Profile"]
+        ["Home", "Produce", "Orders", "Earnings", "More"]
     ids = [el.get_attribute("id") for el in page.locator(".bottom-nav .nav-item").element_handles()]
     assert ids == ["nav-home", "nav-farmer-produce", "nav-farmer-orders", "nav-farmer-earnings", "nav-farmer-profile"]
     # The centre AI orb is replaced by the Home AI card and the AI entry in ☰.
@@ -567,21 +567,26 @@ def test_earnings_come_from_payout_records_only(farm):
 def test_profile_splits_editable_from_verified_details(farm):
     page, _ = farm
     page.evaluate("showPage('farmer-profile')")
-    page.wait_for_function("!!document.getElementById('fprName')", timeout=8000)
-    assert page.input_value("#fprName") == "Grace Nakato"
-    assert page.input_value("#fprPhone") == "+256700111222"
-    assert page.input_value("#fprDistrict") == "Mukono"
-    assert page.locator("#fprName").bounding_box()["height"] >= 44
+    # Profile is a menu of rows now: the editable ones open a one-field sheet,
+    # the verified farm details are plain read-only rows.
+    page.wait_for_function("!!document.getElementById('fpr-val-name')", timeout=8000)
+    assert page.inner_text("#fpr-val-name") == "Grace Nakato"
+    assert page.inner_text("#fpr-val-phone") == "+256700111222"
+    assert page.inner_text("#fpr-val-district") == "Mukono"
+    assert page.locator(".fpr-row").first.bounding_box()["height"] >= 44
 
-    ro = page.locator("#fpr-body input[readonly]").evaluate_all("els => els.map(e => e.value)")
-    assert "Verified" in ro
-    assert "Seyuka · Ntenderi" in ro
-    assert "4 acres" in ro
-    assert "Maize, Beans" in ro
+    body = page.inner_text("#fpr-body")
+    assert "Verified" in body
+    assert "Seyuka · Ntenderi" in body
+    assert "4 acres" in body
+    assert "Maize, Beans" in body
+    # Verified details are not editable: only name, phone and district open the sheet.
+    assert page.locator(".fpr-row[onclick^='openFarmerEditSheet']").count() == 3
 
     del CALLS[:]
-    page.fill("#fprName", "Grace A. Nakato")
-    page.click("#fprSave")
+    page.click(".fpr-row[onclick*=\"openFarmerEditSheet('name')\"]")
+    page.fill("#fprEditInput", "Grace A. Nakato")
+    page.click("#fprEditSheet button[onclick^='saveFarmerFieldFromSheet']")
     assert _wait_call("profile", page=page)
     sent = [c[1] for c in CALLS if c[0] == "profile"][-1]
     assert sent == {"full_name": "Grace A. Nakato", "phone": "+256700111222", "district": "Mukono"}
@@ -762,7 +767,7 @@ def test_an_unsent_listing_form_is_put_back_when_the_farmer_returns(farm):
     assert "put back the details" in page.inner_text("#lpPhotoHint")
     # Only the farmer's own typed text is kept — never a session or payment data.
     draft = page.evaluate("JSON.parse(localStorage.getItem('ab_listing_draft'))")
-    assert set(draft) <= {"lpCrop", "lpCat", "lpQty", "lpPrice", "lpDistrict", "lpDesc",
+    assert set(draft) <= {"lpCrop", "lpCropOther", "lpCat", "lpQty", "lpPrice", "lpDistrict", "lpDesc",
                           "lpSaleUnit", "lpMinOrder", "lpDelivery", "lpPayMomo", "lpPayCash", "lpPayBank"}
     assert errors == [], errors
 
