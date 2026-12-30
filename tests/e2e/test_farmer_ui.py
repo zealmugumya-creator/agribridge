@@ -591,6 +591,8 @@ def test_profile_splits_editable_from_verified_details(farm):
     sent = [c[1] for c in CALLS if c[0] == "profile"][-1]
     assert sent == {"full_name": "Grace A. Nakato", "phone": "+256700111222", "district": "Mukono"}
     page.wait_for_function("document.getElementById('toast').classList.contains('show')", timeout=6000)
+    page.wait_for_function(
+        "document.getElementById('toast').innerText.indexOf('Profile saved') > -1", timeout=8000)
     assert "Profile saved" in page.inner_text("#toast")
 
 
