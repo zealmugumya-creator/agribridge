@@ -253,20 +253,31 @@ def env(browser, site, monkeypatch):
     ctx.close()
 
 
-def _fill_register(page, role="farmer"):
+def _fill_step1(page):
+    """The registration modal is two steps: account details, then profile and consent."""
     page.evaluate("openModal('registerModal')")
     page.fill("#regName", "Grace Nakato")
     page.fill("#regPhone", "0771234567")
     page.fill("#regEmail", "grace@example.com")
-    page.select_option("#regRole", role)
     page.fill("#regPwd", "Passw0rd!x")
     page.fill("#regPwdConfirm", "Passw0rd!x")
+
+
+def _open_step2(page):
+    _fill_step1(page)
+    page.click("#regStep1 .reg2-btn-primary")
+    page.wait_for_selector("#regStep2Profile", state="visible")
+
+
+def _fill_register(page, role="farmer"):
+    _open_step2(page)
+    page.click(f".reg2-role-card[data-role={role}]")
 
 
 # ── sign-up form ─────────────────────────────────────────────────────────────
 def test_signup_checkboxes_start_unchecked_and_marketing_is_separate(env):
     page, _, _ = env
-    page.evaluate("openModal('registerModal')")
+    _open_step2(page)
     assert page.is_checked("#regAcceptTerms") is False
     assert page.is_checked("#regMarketing") is False
     assert page.get_attribute("#regAcceptTerms", "required") is not None
@@ -281,7 +292,7 @@ def test_signup_checkboxes_start_unchecked_and_marketing_is_separate(env):
 
 def test_required_wording_and_links(env, site):
     page, _, _ = env
-    page.evaluate("openModal('registerModal')")
+    _open_step2(page)
     text = page.inner_text("label[for=regAcceptTerms]")
     assert text.startswith("I agree to the AgriBridge Terms of Use, the Legal Centre policies "
                            "(Payment & Refund, Delivery & Dispute and Acceptable Use) and the terms "
@@ -297,10 +308,10 @@ def test_required_wording_and_links(env, site):
 
 def test_role_specific_terms_link_follows_the_selected_role(env):
     page, _, _ = env
-    page.evaluate("openModal('registerModal')")
+    _open_step2(page)
     expect = {"farmer": "farmer-terms", "vendor": "buyer-terms", "hotel": "buyer-terms", "supplier": "supplier-terms"}
     for role, doc in expect.items():
-        page.select_option("#regRole", role)
+        page.click(f".reg2-role-card[data-role={role}]")
         page.wait_for_function(f"document.getElementById('regRoleTermsLink').getAttribute('href').includes('{doc}')")
         assert "version 1.0.0" in page.inner_text("#regRoleTermsVer")
 
@@ -331,7 +342,7 @@ def test_opening_a_legal_link_keeps_the_form(env):
 
 def test_checkbox_works_by_keyboard_and_has_a_touch_sized_row(env):
     page, _, _ = env
-    page.evaluate("openModal('registerModal')")
+    _open_step2(page)
     page.focus("#regAcceptTerms")
     page.keyboard.press("Space")
     assert page.is_checked("#regAcceptTerms")
@@ -948,12 +959,15 @@ def test_pesapal_is_offered_only_when_the_server_enables_it(env, monkeypatch):
     page.evaluate("window._payProviders = null; window._payProvidersAt = 0; syncPayMethods()")
     assert page.is_visible("#pm-pesapal")
 
-    page.evaluate("selectPayMethod('pesapal')")
-    assert page.is_visible("#pesapalInfoPanel")
-    assert page.is_hidden("#cardInfoPanel")
-    text = page.inner_text("#pesapalInfoPanel")
+    # Checkout is a two-panel flow now: pick a method on panel A, confirm on panel B.
+    page.evaluate("coPickMethod('pesapal')")
+    assert page.evaluate("selectedPayMethod") == "pesapal"
+    assert page.is_visible("#coPesapalSection")
+    assert page.is_hidden("#coCardSection")
+    text = page.inner_text("#coPesapalSection")
     assert "Visa" in text and "recurring" in text.lower()
+    assert page.inner_text("#coPayNowLabel") == "CONTINUE TO PESAPAL"
 
-    page.evaluate("selectPayMethod('cash')")
-    assert page.is_hidden("#pesapalInfoPanel")
+    page.evaluate("coPickMethod('cash')")
+    assert page.is_hidden("#coPesapalSection")
     assert len(errors) == before, errors[before:]
