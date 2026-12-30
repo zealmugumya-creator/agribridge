@@ -20,7 +20,7 @@ import app as app_mod
 
 ROOT = Path(__file__).resolve().parent.parent
 INDEX = ROOT / "static" / "index.html"
-ADMIN = ROOT / "static" / "admin.html"
+ADMIN = ROOT / "static" / "ab19ops.html"
 
 
 class _Ids(HTMLParser):

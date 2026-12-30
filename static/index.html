@@ -15938,6 +15938,7 @@ async function logOut(){
   basketItems=[]; appliedPromo=null;
   localStorage.removeItem('ab_basket'); localStorage.removeItem('ab_promo');
   renderBasket(); updateBasketBadge();
+  try{ showPage('home'); }catch(e){}
   // Remove the app gate — user lands back on the welcome/landing screen
   try{ sessionStorage.removeItem('ab_entered'); }catch(e){}
   try{ document.documentElement.classList.remove('app-entered'); }catch(e){}
@@ -19441,7 +19442,6 @@ var _dict = {
     'agri.showing_in': 'Inaonyesha kwa',
     'agri.and_english': 'na Kiingereza',
     'agri.no_results': 'Hakuna matokeo',
-    'more.agri_dict': 'Kamusi ya Kilimo',
     'profile.privacy': 'Sera ya Faragha',
     'profile.terms': 'Masharti na Vigezo',
     'fh.all_good': 'Kila kitu kimefanyika',
@@ -19820,7 +19820,6 @@ var _dict = {
     'agri.showing_in': 'Affichage en',
     'agri.and_english': 'et anglais',
     'agri.no_results': 'Aucun résultat',
-    'more.agri_dict': 'Dictionnaire Agri',
     'profile.privacy': 'Politique de confidentialité',
     'profile.terms': 'Conditions générales',
     'fh.all_good': 'Tout est à jour',
@@ -20005,7 +20004,6 @@ var _dict = {
     'trk.rider': 'السائق',
     'trk.vehicle': 'المركبة',
     'trk.no_rider': 'لم يُعيَّن بعد',
-    'more.ai': 'مساعد الذكاء الاصطناعي',
   }
 };
 
@@ -20766,7 +20764,11 @@ var _LOCALE_MAP = {
   zh: 'zh-CN',   // Chinese (Simplified)
   hi: 'hi-IN',   // Hindi
   pt: 'pt-BR',   // Portuguese (Brazil)
-  ha: 'ha-NG'    // Hausa (Nigeria)
+  ha: 'ha-NG',   // Hausa (Nigeria)
+  rn2: 'rn-BI',  // Kirundi (alt registry id)
+  lb: 'en-UG',   // Lubwisi
+  nk: 'en-UG',   // Nkore
+  ny: 'ny-MW'    // Chichewa (Malawi)
 };
 
 // RTL language codes (extends the existing _RTL_LANGS)

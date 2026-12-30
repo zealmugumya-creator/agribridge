@@ -214,7 +214,7 @@ def test_the_events_endpoint_still_needs_an_admin(client):
 def admin_js():
     from pathlib import Path
     repo = Path(app_mod.__file__).resolve().parent
-    return (repo / "static" / "admin.html").read_text(encoding="utf-8")
+    return (repo / "static" / "ab19ops.html").read_text(encoding="utf-8")
 
 
 def _fn(src, name):
