@@ -186,6 +186,13 @@ def test_the_badge_counts_events_the_owner_has_not_seen_yet(console):
 def test_opening_the_feed_clears_the_badge_and_moves_the_marker_forward(console):
     page, _ = console
     STATE["unseen"] = [_event("session_started", SARAH, {"name": "Sarah Auma"})]
+    # Poll now instead of waiting on the interval timer; a poll already in flight
+    # when the state changed is allowed to finish, so ask again until it lands.
+    for _ in range(40):
+        page.evaluate("pollAct()")
+        if page.evaluate("document.getElementById('cnt_activity').textContent") == "1":
+            break
+        page.wait_for_timeout(200)
     page.wait_for_function("document.getElementById('cnt_activity').textContent === '1'",
                            timeout=8000)
     page.evaluate("showTab('activity')")
