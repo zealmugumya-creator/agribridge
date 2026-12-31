@@ -54,9 +54,9 @@ export const RefreshLink = ({ onPress }: { onPress: () => void }) => <Text style
 
 export const s = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, marginTop: 6 },
-  title: { fontFamily: HEAD, fontSize: 28, color: '#fff' },
+  title: { fontFamily: HEAD, fontSize: 24, color: '#fff' },
   sec: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 26, marginBottom: 12 },
-  secT: { fontFamily: HEAD, fontSize: 22, color: '#fff' },
+  secT: { fontFamily: HEAD, fontSize: 19, color: '#fff' },
   link: { color: GREEN, fontWeight: '700', fontSize: 15 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 6 },
   stat: { width: '47.5%', backgroundColor: '#0c150f', borderWidth: 1, borderColor: BORDER, borderRadius: 20, padding: 16 },

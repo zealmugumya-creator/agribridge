@@ -24,7 +24,7 @@ export default function PricesScreen() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: BG }} contentContainerStyle={{ paddingBottom: 150 }} refreshControl={<RefreshControl refreshing={refreshing} tintColor={GREEN} onRefresh={() => { setRefreshing(true); load(); }} />}>
       <View style={{ padding: 18, paddingTop: 26, backgroundColor: '#07170e', borderBottomWidth: 1, borderBottomColor: BORDER }}>
-        <Text style={{ fontFamily: HEAD, fontSize: 28, color: '#fff' }}>📊 Market Prices</Text>
+        <Text style={{ fontFamily: HEAD, fontSize: 24, color: '#fff' }}>📊 Market Prices</Text>
         <Text style={{ color: MUTED, fontSize: 16, marginTop: 8, lineHeight: 24 }}>What farmers are asking on AgriBridge, right now, next to market reference prices · <Text style={{ color: GREEN, fontWeight: '700' }}>● Live · {at.toLocaleTimeString('en-GB')}</Text></Text>
       </View>
       {err ? <Text style={{ color: '#ff6b6b', margin: 16 }}>{err}</Text> : null}

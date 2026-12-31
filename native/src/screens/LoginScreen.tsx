@@ -25,11 +25,11 @@ export default function LoginScreen({ navigation }: any) {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#07140c' }}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', padding: 28, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 30 }} keyboardShouldPersistTaps="handled">
         <Image source={require('../../assets/logo.png')} style={{ width: 130, height: 150 }} resizeMode="contain" />
-        <Text style={s.brand}>AgriBridge</Text>
+        <Text style={s.brand} numberOfLines={1} adjustsFontSizeToFit>AgriBridge</Text>
         <Text style={s.tag}>FARM · TRADE · GROW</Text>
         <Text style={s.h}>Uganda's Live{'\n'}Farm-to-Market Platform</Text>
         <Text style={s.p}>Connect directly with verified farmers, wholesale buyers, and suppliers. Real prices. Zero middlemen.</Text>
-        <View style={s.chips}>{['✓ Verified Farmers', '📍 Live District Prices', '📱 Mobile Money Escrow'].map((c) => <View key={c} style={s.chip}><Text style={{ color: GREEN, fontWeight: '700', fontSize: 15 }}>{c}</Text></View>)}</View>
+        <View style={s.chips}>{['✓ Verified Farmers', '📍 Live District Prices', '📱 Mobile Money Escrow'].map((c) => <View key={c} style={s.chip}><Text style={{ color: GREEN, fontWeight: '700', fontSize: 13 }}>{c}</Text></View>)}</View>
 
         {form ? (
           <View style={{ width: '100%', marginTop: 28 }}>
@@ -51,10 +51,10 @@ export default function LoginScreen({ navigation }: any) {
   );
 }
 const s = StyleSheet.create({
-  brand: { fontFamily: HEAD, fontSize: 42, color: '#fff', marginTop: 10 },
-  tag: { color: GREEN, letterSpacing: 4, fontSize: 17, fontWeight: '600', marginTop: 8 },
-  h: { fontSize: 29, fontWeight: '800', color: '#fff', textAlign: 'center', marginTop: 34, lineHeight: 38 },
-  p: { color: MUTED, fontSize: 17, textAlign: 'center', marginTop: 14, lineHeight: 28 },
+  brand: { fontFamily: HEAD, fontSize: 32, color: '#fff', marginTop: 10 },
+  tag: { color: GREEN, letterSpacing: 4, fontSize: 14, fontWeight: '600', marginTop: 8 },
+  h: { fontSize: 24, fontWeight: '800', color: '#fff', textAlign: 'center', marginTop: 34, lineHeight: 32 },
+  p: { color: MUTED, fontSize: 15, textAlign: 'center', marginTop: 14, lineHeight: 23 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 22 },
   chip: { borderWidth: 1, borderColor: '#1f6b3f', backgroundColor: '#0b2416', borderRadius: 24, paddingHorizontal: 16, paddingVertical: 10 },
   primary: { backgroundColor: '#17e06b', borderRadius: 22, paddingVertical: 21, alignItems: 'center' },

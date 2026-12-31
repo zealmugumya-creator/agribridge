@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Text, TextInput, View } from 'react-native';
 import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -60,6 +60,11 @@ import ReceivedScreen from './src/screens/ReceivedScreen';
 import AddListingScreen from './src/screens/AddListingScreen';
 import AccountScreen from './src/screens/AccountScreen';
 import { DARK, GREEN, BG, CARD, BORDER, MUTED, TEXT } from './src/config';
+
+// Keep text readable but stop a large system font size from blowing up the layout.
+(Text as any).defaultProps = { ...((Text as any).defaultProps || {}), maxFontSizeMultiplier: 1.1 };
+(TextInput as any).defaultProps = { ...((TextInput as any).defaultProps || {}), maxFontSizeMultiplier: 1.1 };
+
 
 const THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: BG, card: DARK, text: TEXT, border: BORDER, primary: GREEN } };
 const ICON: Record<string, string> = { Market: '🏠', Cart: '🛒', Orders: '📦', Sell: '🌾', Received: '📥', Jobs: '🚚', MyDeliveries: '📍', Earnings: '💰', Products: '🧰', Account: '👤' };
