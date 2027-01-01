@@ -37,14 +37,29 @@ async function token(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-async function call<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
+const SLOW = 'The server is taking too long (it may be waking up). Please try again in a moment.';
+const OFFLINE = 'No connection. Check your internet and try again.';
+
+// Fire-and-forget: the free host sleeps when idle, so wake it before the buyer needs it.
+export const warmUp = () => { fetch(API + '/health', { method: 'GET' }).catch(() => {}); };
+
+async function call<T>(path: string, init: RequestInit = {}, auth = false, timeoutMs = 30000): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init.headers as any) };
   if (auth) {
     const t = await token();
     if (!t) throw new Error('Please sign in again.');
     headers.Authorization = 'Bearer ' + t;
   }
-  const r = await fetch(API + path, { ...init, headers });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let r: Response;
+  try {
+    r = await fetch(API + path, { ...init, headers, signal: ctl.signal });
+  } catch (e: any) {
+    throw new Error(e?.name === 'AbortError' ? SLOW : OFFLINE);
+  } finally {
+    clearTimeout(timer);
+  }
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Request failed (' + r.status + ')');
   return j as T;
@@ -60,12 +75,12 @@ export const getProviders = () =>
 
 export type CartLine = { id: string; name: string; price: number; qty: number; unit: string; farmerId?: string; category?: 'produce' | 'animal' | 'supply' };
 
-export const createOrder = (items: CartLine[], address: string, method: string) =>
+export const createOrder = (items: CartLine[], address: string, method: string, idemKey?: string) =>
   call<{ order_ref: string; tracking_code?: string; order_id?: string }>(
     '/api/orders',
     {
       method: 'POST',
-      headers: { 'Idempotency-Key': Math.random().toString(36).slice(2) + Date.now().toString(36) },
+      headers: { 'Idempotency-Key': idemKey || Math.random().toString(36).slice(2) + Date.now().toString(36) },
       body: JSON.stringify({
         items: items.map((i) => ({
           listing_id: i.id,
@@ -82,6 +97,7 @@ export const createOrder = (items: CartLine[], address: string, method: string) 
       }),
     },
     true,
+    60000,
   );
 
 export const startMomo = (provider: string, orderRef: string, amount: number, phone: string, email: string) =>

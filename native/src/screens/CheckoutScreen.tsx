@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
 import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Text, TextInput } from '../ui';
-import { createOrder, feeQuote, getProviders, startMomo } from '../api';
+import { createOrder, feeQuote, getProviders, startMomo, warmUp } from '../api';
 import { useAuth } from '../auth';
 import { useCart } from '../cart';
 import { Button, ugx } from '../ui';
@@ -16,13 +16,17 @@ export default function CheckoutScreen({ navigation }: any) {
   const { lines, total, clear } = useCart();
   const { t } = useI18n();
   const { session } = useAuth();
-  const [method, setMethod] = useState<Method>('momo');
+  const [method, setMethod] = useState<Method>('cash');
+  // Same request body => same key, so a retry after a timeout can never create a second order.
+  const idem = useRef<{ sig: string; key: string }>({ sig: '', key: '' });
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState(''); // never pre-filled: the buyer types their own number
   const [prov, setProv] = useState<Record<string, boolean>>({});
   const [banks, setBanks] = useState<any[]>([]);
   const [fee, setFee] = useState(0);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => { warmUp(); }, []);
 
   useEffect(() => { getProviders().then((r) => { setProv(r.providers || {}); setBanks(Array.isArray(r.bank_accounts) ? r.bank_accounts : []); }).catch(() => {}); }, []);
 
@@ -36,12 +40,21 @@ export default function CheckoutScreen({ navigation }: any) {
     return () => { live = false; };
   }, [method, lines]);
 
+  // Only offer what the server says is live; cash and bank transfer always work.
+  const avail = (m: Method) =>
+    m === 'momo' ? !!(prov.momo || prov.mtn_momo_direct || prov.flutterwave)
+    : m === 'airtel' ? !!(prov.airtel || prov.airtel_momo_direct || prov.flutterwave)
+    : m === 'card' ? !!(prov.pesapal || prov.flutterwave || prov.card)
+    : true;
+
   const pay = async () => {
     if (address.trim().length < 5) return Alert.alert('Delivery address', 'Please enter where we should deliver.');
     if ((method === 'momo' || method === 'airtel') && phone.replace(/\D/g, '').length < 9) return Alert.alert('Phone number', 'Enter the mobile money number to charge.');
     setBusy(true);
     try {
-      const o = await createOrder(lines, address.trim(), method);
+      const sig = JSON.stringify([lines.map((l) => [l.id, l.qty, l.price]), address.trim(), method]);
+      if (idem.current.sig !== sig) idem.current = { sig, key: Math.random().toString(36).slice(2) + Date.now().toString(36) };
+      const o = await createOrder(lines, address.trim(), method, idem.current.key);
       if (method === 'bank') {
         clear();
         const b = banks[0];
@@ -84,7 +97,7 @@ export default function CheckoutScreen({ navigation }: any) {
       <Text style={s.h}>{t('deliveryAddress')}</Text>
       <TextInput style={s.input} placeholder="Village, street, landmark, district" value={address} onChangeText={setAddress} multiline />
       <Text style={s.h}>{t('payment')}</Text>
-      {(Object.keys(LABEL) as Method[]).filter((m) => m !== 'card' || prov.pesapal || prov.flutterwave).map((m) => (
+      {(Object.keys(LABEL) as Method[]).filter(avail).map((m) => (
         <Pressable key={m} style={[s.opt, method === m && s.optOn]} onPress={() => setMethod(m)}>
           <Text style={[s.optT, method === m && { color: '#032410' }]}>{LABEL[m]}</Text>
         </Pressable>
