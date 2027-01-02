@@ -327,6 +327,9 @@ def _signin(page, site):
     # after that, so "the node exists" does not mean it has a box yet; tests
     # below measure it, and a hidden node answers bounding_box() with None.
     page.locator("#roleHomePanel .fh-sell").wait_for(state="visible", timeout=8000)
+    # The bottom nav is swapped to the farmer tabs separately; on a slow runner a test
+    # could read the default buyer tabs, so wait for the swap as well.
+    page.wait_for_selector("#nav-farmer-produce", state="attached", timeout=8000)
 
 
 @pytest.fixture
