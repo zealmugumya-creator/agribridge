@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { legalForRole, LegalDoc } from '../api';
 import { useAuth } from '../auth';
 import { Button } from '../ui';
@@ -47,12 +48,12 @@ export default function SignUpScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 20 }} keyboardShouldPersistTaps="handled">
       <Text style={s.h}>I am a…</Text>
       <View style={s.roles}>
         {ROLES.map(([k, l]) => (
           <Pressable key={k} style={[s.role, role === k && s.roleOn]} onPress={() => setRole(k)}>
-            <Text style={[s.roleT, role === k && { color: '#fff' }]}>{l}</Text>
+            <Text style={[s.roleT, role === k && { color: '#032410' }]}>{l}</Text>
           </Pressable>
         ))}
       </View>
@@ -83,7 +84,7 @@ const s = StyleSheet.create({
   role: { borderWidth: 1.5, borderColor: GREEN, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 14 },
   roleOn: { backgroundColor: GREEN },
   roleT: { color: GREEN, fontWeight: '600' },
-  in: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 14, fontSize: 16, marginBottom: 10 },
+  in: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 14, fontSize: 16, marginBottom: 10 },
   agree: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 },
   box: { fontSize: 22, color: GREEN },
   doc: { color: GREEN, textDecorationLine: 'underline', marginTop: 6, marginLeft: 30 },

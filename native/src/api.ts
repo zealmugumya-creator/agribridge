@@ -12,7 +12,10 @@ export type Listing = {
   image_url?: string;
   farmer_id?: string;
   farmer_name?: string;
-  farmers?: { full_name?: string } | null;
+  category?: string;
+  is_organic?: boolean;
+  is_verified?: boolean;
+  farmers?: { full_name?: string; is_verified?: boolean } | null;
 };
 
 export type Order = {
@@ -34,14 +37,29 @@ async function token(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-async function call<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
+const SLOW = 'The server is taking too long (it may be waking up). Please try again in a moment.';
+const OFFLINE = 'No connection. Check your internet and try again.';
+
+// Fire-and-forget: the free host sleeps when idle, so wake it before the buyer needs it.
+export const warmUp = () => { fetch(API + '/health', { method: 'GET' }).catch(() => {}); };
+
+async function call<T>(path: string, init: RequestInit = {}, auth = false, timeoutMs = 30000): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init.headers as any) };
   if (auth) {
     const t = await token();
     if (!t) throw new Error('Please sign in again.');
     headers.Authorization = 'Bearer ' + t;
   }
-  const r = await fetch(API + path, { ...init, headers });
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  let r: Response;
+  try {
+    r = await fetch(API + path, { ...init, headers, signal: ctl.signal });
+  } catch (e: any) {
+    throw new Error(e?.name === 'AbortError' ? SLOW : OFFLINE);
+  } finally {
+    clearTimeout(timer);
+  }
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Request failed (' + r.status + ')');
   return j as T;
@@ -55,14 +73,14 @@ export const getMyOrders = () => call<Order[]>('/api/buyer/orders', {}, true);
 export const getProviders = () =>
   call<{ providers: Record<string, boolean>; bank_accounts?: any }>('/api/pay/providers');
 
-export type CartLine = { id: string; name: string; price: number; qty: number; unit: string; farmerId?: string };
+export type CartLine = { id: string; name: string; price: number; qty: number; unit: string; farmerId?: string; category?: 'produce' | 'animal' | 'supply' };
 
-export const createOrder = (items: CartLine[], address: string, method: string) =>
+export const createOrder = (items: CartLine[], address: string, method: string, idemKey?: string) =>
   call<{ order_ref: string; tracking_code?: string; order_id?: string }>(
     '/api/orders',
     {
       method: 'POST',
-      headers: { 'Idempotency-Key': Math.random().toString(36).slice(2) + Date.now().toString(36) },
+      headers: { 'Idempotency-Key': idemKey || Math.random().toString(36).slice(2) + Date.now().toString(36) },
       body: JSON.stringify({
         items: items.map((i) => ({
           listing_id: i.id,
@@ -72,13 +90,14 @@ export const createOrder = (items: CartLine[], address: string, method: string) 
           unit: i.unit,
           price_per_unit: i.price,
           currency: 'UGX',
-          item_category: 'produce',
+          item_category: i.category || 'produce',
         })),
         delivery_address: address,
         payment_method: method,
       }),
     },
     true,
+    60000,
   );
 
 export const startMomo = (provider: string, orderRef: string, amount: number, phone: string, email: string) =>
@@ -214,3 +233,38 @@ export const tpEarnings = () => call<any>('/api/transporter/earnings', {}, true)
 export const feeQuote = (items: { farmer_id?: string | null; amount: number }[], payment_method: string) =>
   call<{ enabled: boolean; buyer_fee?: number; buyer_total?: number }>(
     '/api/fees/quote', { method: 'POST', body: JSON.stringify({ items, payment_method }) }, true);
+
+export type LiveRow = { crop: string; avg: number | null; ref_price: number | null; low: number | null; high: number | null; sellers: number; change_pct: number | null };
+export const getLiveBoard = () => call<{ ok: boolean; rows: LiveRow[] }>('/api/market/live');
+
+export type Animal = {
+  id: string; farmer_id?: string; farmer_name?: string; name: string; species?: string; category?: string;
+  price: number; unit?: string; qty?: number; district?: string; description?: string;
+  health_cert?: boolean; maaif_certified?: boolean; image_url?: string; video_url?: string;
+};
+export async function getAnimals(): Promise<Animal[]> {
+  const { data, error } = await supabase.from('animal_listings')
+    .select('id,farmer_id,farmer_name,name,species,category,price,unit,qty,district,description,health_cert,maaif_certified,status,image_url,video_url,created_at')
+    .eq('status', 'active').order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data || []) as Animal[];
+}
+export const animalEmoji = (n = '') => {
+  n = n.toLowerCase();
+  if (/cow|cattle|friesian|ankole|bull/.test(n)) return '🐄';
+  if (n.includes('goat')) return '🐐';
+  if (/chicken|broiler|layer|kienyeji|chick/.test(n)) return '🐔';
+  if (/pig|swine|pork/.test(n)) return '🐖';
+  if (/tilapia|fish|catfish/.test(n)) return '🐟';
+  if (n.includes('rabbit')) return '🐇';
+  if (/bee|honey/.test(n)) return '🐝';
+  return '🐾';
+};
+
+export async function myPayouts(): Promise<any[]> {
+  const { data: u } = await supabase.auth.getUser();
+  if (!u.user) throw new Error('Please sign in again.');
+  const { data, error } = await supabase.from('payouts').select('*').eq('farmer_id', u.user.id).order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return data || [];
+}

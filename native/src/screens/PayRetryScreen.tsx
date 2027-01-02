@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Text, TextInput } from '../ui';
 import { getProviders, startMomo } from '../api';
 import { useAuth } from '../auth';
 import { Button, ugx } from '../ui';
@@ -46,13 +47,13 @@ export default function PayRetryScreen({ route, navigation }: any) {
   };
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 16 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 16 }}>
       <Text style={s.ref}>Order {orderRef}</Text>
       <Text style={s.hint}>The exact amount, including any service fee, is confirmed by AgriBridge when you pay. Order value {ugx(Number(amount) || 0)}.</Text>
       <Text style={s.h}>Pay with</Text>
       {(Object.keys(LABEL) as Method[]).filter((m) => m !== 'card' || prov.pesapal || prov.flutterwave).map((m) => (
         <Pressable key={m} style={[s.opt, method === m && s.optOn]} onPress={() => setMethod(m)}>
-          <Text style={[s.optT, method === m && { color: '#fff' }]}>{LABEL[m]}</Text>
+          <Text style={[s.optT, method === m && { color: '#032410' }]}>{LABEL[m]}</Text>
         </Pressable>
       ))}
       {method !== 'card' && (
@@ -70,9 +71,9 @@ export default function PayRetryScreen({ route, navigation }: any) {
 const s = StyleSheet.create({
   ref: { fontSize: 18, fontWeight: '800', marginBottom: 6 },
   h: { fontWeight: '700', fontSize: 16, marginTop: 14, marginBottom: 6 },
-  input: { backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#cfe3d4', padding: 14, fontSize: 16 },
+  input: { backgroundColor: '#0e1a13', borderRadius: 12, borderWidth: 1, borderColor: '#1c3a28', padding: 14, fontSize: 16 },
   opt: { borderWidth: 1.5, borderColor: GREEN, borderRadius: 12, padding: 14, marginBottom: 8 },
   optOn: { backgroundColor: GREEN },
   optT: { fontSize: 16, fontWeight: '600', color: GREEN },
-  hint: { color: '#667', marginTop: 6, marginBottom: 12 },
+  hint: { color: '#8FA79A', marginTop: 6, marginBottom: 12 },
 });

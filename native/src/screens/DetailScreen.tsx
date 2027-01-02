@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { Button, ugx } from '../ui';
 import { useCart } from '../cart';
-import { DARK } from '../config';
 import { useI18n } from '../i18n';
 
 export default function DetailScreen({ route, navigation }: any) {
@@ -14,7 +14,7 @@ export default function DetailScreen({ route, navigation }: any) {
   const max = Number(l.quantity_kg) > 0 ? Number(l.quantity_kg) : 9999;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: '#F4FAF5' }} contentContainerStyle={{ padding: 16 }}>
+    <ScrollView style={{ flex: 1, backgroundColor: '#050B08' }} contentContainerStyle={{ padding: 16 }}>
       {l.image_url?.startsWith('http') && <Image source={{ uri: l.image_url }} style={s.img} />}
       <Text style={s.name}>{l.crop_name}</Text>
       <Text style={s.price}>{ugx(l.price_per_kg)} / {unit}</Text>
@@ -40,9 +40,9 @@ export default function DetailScreen({ route, navigation }: any) {
 
 const s = StyleSheet.create({
   img: { width: '100%', height: 220, borderRadius: 14, marginBottom: 14 },
-  name: { fontSize: 26, fontWeight: '800', color: DARK },
-  price: { fontSize: 20, fontWeight: '700', color: '#1B7F3B', marginVertical: 6 },
-  meta: { color: '#556', marginTop: 2 },
+  name: { fontSize: 26, fontWeight: '800', color: '#EAF4EC' },
+  price: { fontSize: 20, fontWeight: '700', color: '#17E06B', marginVertical: 6 },
+  meta: { color: '#8FA79A', marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginVertical: 20, gap: 12 },
   qty: { fontSize: 18, fontWeight: '700' },
   total: { fontSize: 18, fontWeight: '700', marginBottom: 14, textAlign: 'center' },

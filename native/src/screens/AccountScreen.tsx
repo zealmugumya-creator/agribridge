@@ -1,5 +1,6 @@
 import React from 'react';
-import { Alert, Linking, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Text } from '../ui';
 import { LANGS, useI18n } from '../i18n';
 import { useAuth } from '../auth';
 import { Button } from '../ui';
@@ -28,6 +29,6 @@ export default function AccountScreen({ navigation }: any) {
   );
 }
 const s = StyleSheet.create({
-  c: { flex: 1, padding: 20, backgroundColor: '#F4FAF5' },
+  c: { flex: 1, padding: 20, backgroundColor: '#050B08' },
   email: { fontSize: 18, fontWeight: '700', marginBottom: 24 },
 });
