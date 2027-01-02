@@ -7360,6 +7360,7 @@ function saveBasket() {
 function toggleBasket() { basketOpen ? closeBasket() : openBasket(); }
 
 function openBasket() {
+  abWarmUp();
   if (!currentUser) {
     showToast(t('toast.sign_in_cart'));
     if (typeof openModal === 'function') openModal('loginModal');
@@ -7564,6 +7565,7 @@ function applyPromo() {
 }
 
 function openCheckout() {
+  abWarmUp();
   if (!basketItems.length) { showToast(t('toast.basket_empty')); return; }
   if (basketItems.some(i => i.outOfStock)) { showToast(t('cart.remove_oos')); return; }
   closeBasket();
@@ -7952,10 +7954,25 @@ async function pollPayment(ref, onDone, onTimeout) {
 // Which online payment gateways are live. Cached briefly so opening checkout
 // twice does not refetch, but a gateway enabled by the operator appears without
 // a full page reload.
+// fetch with a hard timeout and plain-language errors. The API host sleeps when idle, so the
+// first request after a quiet spell can take 30-50s; without a limit the buyer just sees nothing happen.
+async function abFetch(url, opts, ms) {
+  var ctl = new AbortController();
+  var timer = setTimeout(function(){ ctl.abort(); }, ms || 30000);
+  try { return await fetch(url, Object.assign({}, opts || {}, { signal: ctl.signal })); }
+  catch (e) {
+    var err = new Error(e && e.name === 'AbortError'
+      ? 'The server is taking too long (it may be waking up). Please try again in a moment.'
+      : 'No connection. Check your internet and try again.');
+    err.network = true; throw err;
+  }
+  finally { clearTimeout(timer); }
+}
+function abWarmUp() { try { fetch(USSD_API + '/health', { mode: 'no-cors' }).catch(function(){}); } catch (e) {} }
 async function getEnabledProviders(){
   var now = Date.now();
   if(window._payProviders && now - (window._payProvidersAt||0) < 120000) return window._payProviders;
-  try{ const r=await fetch(USSD_API+'/api/pay/providers', {cache:'no-store'}); const j=await r.json(); window._payProviders=(j&&j.providers)||{}; window._payBankAccounts=(j&&j.bank_accounts)||[]; window._payProvidersAt=Date.now(); return window._payProviders; }catch(e){ return {}; }
+  try{ const r=await abFetch(USSD_API+'/api/pay/providers', {cache:'no-store'}, 8000); const j=await r.json(); window._payProviders=(j&&j.providers)||{}; window._payBankAccounts=(j&&j.bank_accounts)||[]; window._payProvidersAt=Date.now(); return window._payProviders; }catch(e){ return {}; }
 }
 // Best-effort order SMS to the buyer. The server reads the phone number and
 // total from the order, so the client only identifies the order.
@@ -8134,6 +8151,8 @@ async function placeOrder() {
   if ((selectedPayMethod === 'momo' || selectedPayMethod === 'airtel') && payPhone.replace(/\D/g,'').length < 9) {
     showToast('Enter the mobile money number to pay from'); return;
   }
+  // Show progress at once: the calls below can take a while on a cold server.
+  if (btn) { btn.textContent = 'Placing order…'; btn.disabled = true; }
   const providers = await getEnabledProviders();
   if (selectedPayMethod === 'card' && providers.card) {
     const cardErr = validateCardForm();
@@ -8141,6 +8160,7 @@ async function placeOrder() {
       showToast(cardErr);
       const e = document.getElementById('cardErr'); if (e) e.textContent = cardErr;
       const el = document.getElementById('cardNumber'); if (el) el.focus();
+      if(btn){btn.innerHTML='<span>🔒</span><span id="coPayNowLabel">PAY NOW</span>';btn.disabled=false;}
       return;
     }
   }
@@ -8168,17 +8188,21 @@ async function placeOrder() {
     return { listing_id:listingId, farmer_id:farmerId, product:item.name, quantity:item.qty, unit:item.unit||'kg', price_per_unit:item.price, currency:'UGX', item_category:item.category||'produce' };
   });
   try {
-    const r = await fetch(USSD_API+'/api/orders', {
+    // Same basket + address + method => same key, so retrying after a timeout cannot create a second order.
+    var idemSig = JSON.stringify([orderItems.map(function(i){return [i.listing_id,i.product,i.quantity,i.price_per_unit];}), addr, selectedPayMethod]);
+    if (!window._orderIdem || window._orderIdem.sig !== idemSig) window._orderIdem = { sig: idemSig, key: 'web-' + Date.now().toString(36) + Math.random().toString(36).slice(2) };
+    const r = await abFetch(USSD_API+'/api/orders', {
       method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'Idempotency-Key':window._orderIdem.key},
       body: JSON.stringify({
         items: orderItems,
         delivery_address: addr,
         payment_method: selectedPayMethod,
       })
-    });
+    }, 60000);
     const j = await r.json().catch(function(){return {};});
     if(!r.ok) throw new Error(j.error||'Order failed');
+    window._orderIdem = null; // placed: the next order gets a fresh key
     // Use refs from backend if provided, else fall back to client-generated
     if(j.order_ref) ref = j.order_ref;
     if(j.tracking_code) track = j.tracking_code;
