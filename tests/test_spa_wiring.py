@@ -35,7 +35,7 @@ GLOBALS = {
 
 KEYWORDS = {
     "if", "for", "while", "switch", "catch", "return", "typeof", "new", "do",
-    "else", "try", "void", "in", "of", "delete", "instanceof",
+    "else", "try", "void", "in", "of", "delete", "instanceof", "function",
 }
 
 

@@ -112,13 +112,6 @@ def _make_context(browser, site: str):
         cors = {"access-control-allow-origin": "*", "access-control-allow-headers": "*"}
         route.fulfill(status=200, headers=cors, content_type="application/json", body="[]")
 
-    # Route the Supabase JS SDK to our stub
-    for pat in ["**/npm/@supabase/**", "**/supabase-js*"]:
-        ctx.route(pat, lambda r, _: r.fulfill(
-            status=200, content_type="application/javascript", body=SUPABASE_STUB
-        ))
-    ctx.route("https://*.supabase.co/**", _supabase)
-
     def _other(route, request):
         host = urlparse(request.url).netloc
         if host.startswith("127.0.0.1"):
@@ -134,6 +127,14 @@ def _make_context(browser, site: str):
         route.abort()
 
     ctx.route("**/*", _other)
+    # Playwright runs the most recently registered matching route first, so the
+    # stubs must come after the catch-all or the catch-all aborts them.
+    # Route the Supabase JS SDK to our stub
+    for pat in ["**/npm/@supabase/**", "**/supabase-js*"]:
+        ctx.route(pat, lambda r, _: r.fulfill(
+            status=200, content_type="application/javascript", body=SUPABASE_STUB
+        ))
+    ctx.route("https://*.supabase.co/**", _supabase)
     return ctx, page, errors
 
 
@@ -362,8 +363,16 @@ class TestAdminLanguageCentre:
     @pytest.fixture(scope="class")
     def admin_env(self, browser, site):
         ctx, page, errors = _make_context(browser, site)
+        page.set_viewport_size({"width": 1280, "height": 900})  # sidebar is desktop-only
         page.goto(site + "/ab19ops.html", wait_until="domcontentloaded")
         page.wait_for_timeout(1000)
+        # The tabs sit behind the sign-in screen; show the dashboard shell the way
+        # the other admin e2e tests do, without signing in.
+        page.evaluate("""() => {
+            var l = document.getElementById('login'), d = document.getElementById('dash');
+            if (l) l.classList.add('hidden');
+            if (d) d.classList.remove('hidden');
+        }""")
         yield page, errors
         ctx.close()
 
@@ -425,10 +434,12 @@ class TestNoJsErrors:
     LANGS = ["en", "lg", "sw", "fr", "ar", "rw", "rk", "ac"]
 
     @pytest.mark.parametrize("lang", LANGS)
-    def test_no_critical_errors_per_language(self, browser, site):
+    def test_no_critical_errors_per_language(self, browser, site, lang):
         ctx, page, errors = _make_context(browser, site)
         try:
-            page.evaluate(f"localStorage.setItem('ab_lang', {json.dumps(lang)})")
+            page.add_init_script(
+                f"try{{localStorage.setItem('ab_lang', {json.dumps(lang)})}}catch(e){{}}"
+            )
             page.goto(site + "/index.html", wait_until="domcontentloaded")
             page.wait_for_timeout(800)
             critical = [

@@ -11,6 +11,8 @@
 -- Only service_role (the Flask backend) may INSERT.
 -- ============================================================
 
+begin;
+
 CREATE TABLE IF NOT EXISTS public.admin_audit_log (
     id          BIGSERIAL    PRIMARY KEY,
     action      TEXT         NOT NULL,          -- e.g. 'login_success', 'login_failed', 'order_refund'
@@ -54,3 +56,5 @@ COMMENT ON TABLE public.admin_audit_log IS
 COMMENT ON COLUMN public.admin_audit_log.action IS
     'Short action code: login_success, login_failed, login_failed_totp, '
     'order_refund, payout_approved, user_banned, etc.';
+
+commit;
