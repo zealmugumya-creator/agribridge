@@ -7,7 +7,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { I18nProvider, useI18n } from './src/i18n';
 import { useFonts } from 'expo-font';
-import { Syne_700Bold, Syne_800ExtraBold } from '@expo-google-fonts/syne';
 import { PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
 import { AppHeader, Floating, Ticker } from './src/chrome';
 import { GuestProvider, useGuest } from './src/guest';
@@ -158,7 +157,7 @@ function FloatingHost() {
 }
 
 export default function App() {
-  const [fontsReady] = useFonts({ Syne_700Bold, Syne_800ExtraBold, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
+  const [fontsReady] = useFonts({ PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold });
   if (!fontsReady) return <View style={{ flex: 1, backgroundColor: BG }} />;
   return (
     <SafeAreaProvider>

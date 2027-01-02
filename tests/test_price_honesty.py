@@ -90,3 +90,15 @@ def test_chatbot_has_no_price_tables_of_its_own():
     block = HTML[HTML.index("const cropData"):]
     block = block[: block.index("\n  };")]
     assert "price:" not in block
+
+
+def test_crop_guide_shows_live_prices_not_typed_in_ranges():
+    guide = HTML[HTML.index("function renderCrops()"):]
+    guide = guide[: guide.index("\nfunction ", 20)]
+    assert "${c.price}" not in guide, "the guide must not print the typed-in price range"
+    assert "_abCropPriceShort(c.name)" in guide
+
+
+def test_headings_use_one_plain_font():
+    assert "Syne" not in HTML, "Syne was replaced by Plus Jakarta Sans for readability"
+    assert "family=Plus+Jakarta+Sans" in HTML

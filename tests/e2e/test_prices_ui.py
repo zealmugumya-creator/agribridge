@@ -113,3 +113,15 @@ def test_chatbot_admits_when_a_crop_has_no_listing(priced):
     page.wait_for_function("window.liveBoard && liveBoard.rows", timeout=8000)
     reply = page.evaluate("localAIResponse('price of maize')")
     assert "no current price listings" in reply.lower()
+
+
+def test_crop_guide_prints_the_live_price_or_admits_there_is_none(priced):
+    page, state, _, base = priced
+    _open(page, base)
+    page.wait_for_function("window.liveBoard && liveBoard.rows.length", timeout=8000)
+    page.evaluate("cropFilter='all'; renderCrops()")
+    cards = page.evaluate("Array.from(document.querySelectorAll('#cropsGrid .crop-card')).map(c => c.innerText)")
+    maize = next(c for c in cards if c.startswith("Maize") or "Maize" in c.split("\n")[0])
+    assert "1,700" in maize and "asking price" in maize and "600" not in maize
+    other = next(c for c in cards if "Cassava" in c)
+    assert "No current listings" in other and "400" not in other
