@@ -8189,7 +8189,7 @@ async function placeOrder() {
       })
     }, 60000);
     const j = await r.json().catch(function(){return {};});
-    if(!r.ok) throw new Error(j.error||'Order failed');
+    if(!r.ok){ const er = new Error(j.error||'Order failed'); er.code = j.code; throw er; }
     window._orderIdem = null; // placed: the next order gets a fresh key
     // Use refs from backend if provided, else fall back to client-generated
     if(j.order_ref) ref = j.order_ref;
@@ -8198,6 +8198,11 @@ async function placeOrder() {
   } catch(e) {
     showToast((e.message)||'Order failed — please try again');
     if(btn){btn.innerHTML='<span>🔒</span><span id="coPayNowLabel">PAY NOW</span>';btn.disabled=false;}
+    // The server refuses orders until the current terms are accepted and an account type is set.
+    // Open that screen instead of leaving only a toast that disappears.
+    if (e.code === 'legal_acceptance_required' || e.code === 'account_type_required') {
+      try { _legalCheckedFor = null; postAuthLegalCheck('login_review'); } catch(_e) {}
+    }
     return;
   }
   await Promise.resolve(); // placeholder so block structure is unchanged

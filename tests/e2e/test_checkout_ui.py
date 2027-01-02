@@ -54,6 +54,16 @@ def checkout(browser, site):  # noqa: F811
             return route.fulfill(status=204, headers=CORS)
         if path.endswith("/api/orders"):
             state["order_keys"].append(request.headers.get("idempotency-key"))
+        if state["mode"] == "legal":
+            doc = {"doc_type": "terms", "title": "Terms of Use", "version": "2", "requires_acceptance": "accept",
+                   "material": False, "summary": "", "versioned_url": "/legal/terms"}
+            if path.endswith("/api/orders"):
+                return route.fulfill(status=403, headers=CORS, content_type="application/json", body=json.dumps(
+                    {"error": "Please review and accept the updated terms to continue.",
+                     "code": "legal_acceptance_required", "outstanding": [doc]}))
+            if "/api/legal/" in path:
+                return route.fulfill(status=200, headers=CORS, content_type="application/json", body=json.dumps(
+                    {"status": {"outstanding": [doc], "complete": False}, "outstanding": [doc]}))
         if state["mode"] == "down":
             time.sleep(0.8)  # a dead host fails after a moment; lets us observe the "Placing order" state
             return route.abort("failed")
@@ -142,3 +152,13 @@ def test_retry_after_a_failure_reuses_one_idempotency_key(checkout):
     page.wait_for_function("window.__toasts.some(t => String(t).includes('AB-TEST1'))", timeout=8000, polling=100)
     keys = state["order_keys"]
     assert len(keys) == 2 and keys[0] == keys[1] and keys[0].startswith("web-")
+
+
+def test_a_refused_order_for_unaccepted_terms_opens_the_review_screen(checkout):
+    """The server refuses orders until the current terms are accepted; a toast alone left buyers stuck."""
+    page, state, _ = checkout
+    state["mode"] = "legal"
+    _place(page)
+    page.wait_for_function("document.getElementById('legalReviewModal').classList.contains('open')", timeout=8000, polling=100)
+    assert "Terms of Use" in page.inner_text("#legalReviewDocs")
+    assert page.evaluate("document.getElementById('coPayNowBtn').disabled") is False
