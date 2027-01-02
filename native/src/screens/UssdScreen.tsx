@@ -13,8 +13,8 @@ function fallback(text: string): string {
   const d = inputs.length;
   const menu = 'CON Welcome to AgriBridge 🌾\nUganda Farm-to-Table\n\n1. Crop Prices\n2. List Produce\n3. Find Buyers\n4. Animal Prices\n5. Training Tips\n6. My Account\n7. Register';
   if (text === '') return menu;
-  if (inputs[0] === '1') return d === 1 ? 'CON Choose crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Coffee\n5. Cassava\n0. Back' : 'END Maize price Kampala:\nUGX 750/kg (↑5%)\nNational avg: UGX 720/kg';
-  if (inputs[0] === '4') return d === 1 ? 'CON Animal Prices:\n1. Cattle\n2. Goats\n3. Chicken\n4. Fish\n0. Back' : 'END Cattle (Ankole):\nUGX 2,500,000–3,500,000/head\nContact: *789# opt 3 for buyers';
+  if (inputs[0] === '1') return d === 1 ? 'CON Choose crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Coffee\n5. Cassava\n0. Back' : 'END Demo only.\nDial *789# on your phone\nfor current prices.';
+  if (inputs[0] === '4') return d === 1 ? 'CON Animal Prices:\n1. Cattle\n2. Goats\n3. Chicken\n4. Fish\n0. Back' : 'END Demo only.\nDial *789# on your phone\nfor current prices.';
   if (inputs[0] === '2') return d === 1 ? 'CON Select crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Other' : 'END Listing created!\nRef: AB-' + Math.floor(Math.random() * 90000 + 10000) + '\nBuyers will contact you.';
   if (inputs[0] === '7') return d === 1 ? 'CON Enter your name\n(type and press Send)' : d === 2 ? 'CON Select district:\n1. Kampala  2. Mbarara\n3. Gulu  4. Jinja' : 'END Registration done!\nWelcome to AgriBridge!\nSMS sent to your phone.';
   return menu;
