@@ -120,6 +120,7 @@ img{max-width:100%}
 /* ── PRICE TICKER ── */
 .ticker-wrap{background:var(--bg2);border-bottom:1px solid var(--border);overflow:hidden;padding:6px 0;white-space:nowrap}
 .ticker-inner{display:inline-block;animation:ticker 45s linear infinite}
+.ticker-wrap.ab-empty{display:none!important}
 .ticker-item{display:inline-block;margin:0 28px;font-size:0.82rem}
 .ticker-item .up{color:var(--green)}
 .ticker-item .dn{color:#f44336}
@@ -3142,7 +3143,7 @@ function enterApp(target){
         <div class="wl-prod-body">
           <div class="wl-prod-name">Cassava</div>
           <div class="wl-prod-farm">Northern Uganda</div>
-          <div class="wl-prod-price">UGX 400–700<small>/kg</small></div>
+          <div class="wl-prod-price" style="font-size:.85rem">See current prices</div>
         </div>
         <div class="wl-prod-foot"><button class="wl-prod-btn" onclick="wlOpenBrowse('vegetables');event.stopPropagation()">View listings →</button></div>
       </div>
@@ -3154,7 +3155,7 @@ function enterApp(target){
         <div class="wl-prod-body">
           <div class="wl-prod-name">Mango</div>
           <div class="wl-prod-farm">Eastern Uganda</div>
-          <div class="wl-prod-price">UGX 500<small>/kg</small></div>
+          <div class="wl-prod-price" style="font-size:.85rem">See current prices</div>
         </div>
         <div class="wl-prod-foot"><button class="wl-prod-btn" onclick="wlOpenBrowse('fruits');event.stopPropagation()">View listings →</button></div>
       </div>
@@ -3166,7 +3167,7 @@ function enterApp(target){
         <div class="wl-prod-body">
           <div class="wl-prod-name">Green Pepper</div>
           <div class="wl-prod-farm">Central Uganda</div>
-          <div class="wl-prod-price">UGX 3,000<small>/kg</small></div>
+          <div class="wl-prod-price" style="font-size:.85rem">See current prices</div>
         </div>
         <div class="wl-prod-foot"><button class="wl-prod-btn" onclick="wlOpenBrowse('vegetables');event.stopPropagation()">View listings →</button></div>
       </div>
@@ -3178,7 +3179,7 @@ function enterApp(target){
         <div class="wl-prod-body">
           <div class="wl-prod-name">Pumpkin</div>
           <div class="wl-prod-farm">Western Uganda</div>
-          <div class="wl-prod-price">UGX 1,500<small>/kg</small></div>
+          <div class="wl-prod-price" style="font-size:.85rem">See current prices</div>
         </div>
         <div class="wl-prod-foot"><button class="wl-prod-btn" onclick="wlOpenBrowse('all');event.stopPropagation()">View listings →</button></div>
       </div>
@@ -3715,26 +3716,26 @@ function enterApp(target){
     <div class="wlb-ad-carousel" id="wlbAdCarousel">
       <div class="wlb-ad-track" id="wlbAdTrack">
         <div class="wlb-ad-slide" style="background:linear-gradient(135deg,#0d2a16,#1a7a3c,#2db55d)">
-          <div class="wlb-ad-badge">🔥 DEALS TODAY</div>
-          <div class="wlb-ad-title">Fresh Tilapia — UGX 8,000/kg</div>
+          <div class="wlb-ad-badge">🔥 FROM THE FARM</div>
+          <div class="wlb-ad-title">Fresh tilapia — direct from farmers</div>
           <div class="wlb-ad-sub">Cage-farmed, Lake Victoria • Delivery available • Jinja</div>
           <button class="wlb-ad-btn" onclick="wlbSetCat('fish-aquaculture',null)">Order Now →</button>
         </div>
         <div class="wlb-ad-slide" style="background:linear-gradient(135deg,#2a1a00,#7a4a00,#c8900a)">
           <div class="wlb-ad-badge">🍯 HARVEST SEASON</div>
-          <div class="wlb-ad-title">Raw Forest Honey — UGX 15,000/kg</div>
+          <div class="wlb-ad-title">Raw forest honey — direct from farmers</div>
           <div class="wlb-ad-sub">Unfiltered, dark &amp; aromatic • Madi-Okollo forest hives</div>
           <button class="wlb-ad-btn" onclick="wlbSetCat('honey-beekeeping',null)">Shop Honey →</button>
         </div>
         <div class="wlb-ad-slide" style="background:linear-gradient(135deg,#1a0d00,#3a2000,#6a4a10)">
           <div class="wlb-ad-badge">☕ EXPORT QUALITY</div>
-          <div class="wlb-ad-title">Robusta Coffee — UGX 10,000/kg</div>
+          <div class="wlb-ad-title">Robusta coffee — direct from farmers</div>
           <div class="wlb-ad-sub">Washed FAQ grade • Moisture 12.5% • Masaka district</div>
           <button class="wlb-ad-btn" onclick="wlbSetCat('cash-crops',null)">Buy Direct →</button>
         </div>
         <div class="wlb-ad-slide" style="background:linear-gradient(135deg,#0a1a2a,#1a4a6a,#2a7aaa)">
           <div class="wlb-ad-badge">🥛 DAIRY FRESH</div>
-          <div class="wlb-ad-title">Fresh Milk — UGX 1,200/litre</div>
+          <div class="wlb-ad-title">Fresh milk — direct from farmers</div>
           <div class="wlb-ad-sub">Zero-grazing Friesians • Daily collection • Mbarara</div>
           <button class="wlb-ad-btn" onclick="wlbSetCat('dairy',null)">Order Milk →</button>
         </div>
@@ -3827,8 +3828,7 @@ function enterApp(target){
     <div class="sp-slide" style="background-image:url('https://images.unsplash.com/photo-1500595046743-cd271d694d30?w=800&q=70')"></div>
     <div class="sp-slide" style="background-image:url('https://images.unsplash.com/photo-1586771107445-d3ca888129ff?w=800&q=70')"></div>
     <div class="sp-slide-caption">
-      <span class="sp-slide-label" id="spSlideLabel">🌽 Fresh Maize — UGX 900 /kg (Gulu)</span>
-      <span class="sp-live-pill"><span class="sp-live-dot"></span>Live</span>
+      <span class="sp-slide-label" id="spSlideLabel">🌽 Fresh maize — direct from Gulu farmers</span>
     </div>
     <button class="sp-slider-nav prev" onclick="spSlideStep(-1)">‹</button>
     <button class="sp-slider-nav next" onclick="spSlideStep(1)">›</button>
@@ -3933,20 +3933,8 @@ function enterApp(target){
 </div>
 
 <!-- ══ PRICE TICKER ══ -->
-<div class="ticker-wrap" aria-label="Live prices ticker">
-  <div class="ticker-inner" id="priceTicker">
-    <span class="ticker-item">Maize <span class="up">UGX 750/kg ↑</span></span>
-    <span class="ticker-item">Matooke <span class="dn">UGX 950/bunch ↓</span></span>
-    <span class="ticker-item">Tomatoes <span class="up">UGX 1,800/kg ↑</span></span>
-    <span class="ticker-item">Coffee <span class="up">UGX 12,000/kg ↑</span></span>
-    <span class="ticker-item">Ankole Cattle <span class="an">UGX 2,800,000/head</span></span>
-    <span class="ticker-item">Broiler Chicks <span class="an">UGX 3,500/chick ↑</span></span>
-    <span class="ticker-item">Tilapia Fish <span class="up">UGX 15,000/kg ↑</span></span>
-    <span class="ticker-item">Vanilla <span class="up">UGX 120,000/kg ↑</span></span>
-    <span class="ticker-item">Avocado <span class="up">UGX 800/kg ↑</span></span>
-    <span class="ticker-item">Cassava <span class="dn">UGX 500/kg ↓</span></span>
-    <span class="ticker-item">Goats <span class="an">UGX 280,000/head</span></span>
-  </div>
+<div class="ticker-wrap ab-empty" aria-label="Farmers' asking prices from live listings" title="Average asking prices from farmers' current listings on AgriBridge">
+  <div class="ticker-inner" id="priceTicker"></div>
 </div>
 
 <!-- ══════════════════ PAGE: HOME ══════════════════ -->
@@ -8807,22 +8795,9 @@ function localAIResponse(prompt) {
     return "Foot & Mouth Disease (FMD) — Notifiable disease in Uganda. Report to DVO immediately. Biannual FMD vaccination available free from MAAIF. Isolate affected cattle. [NAVIGATE:animals]";
 
   // ── CROP PRICES — answer in chat first, offer navigation as option ──────
-  if (/price.*maize|maize.*price|how much.*maize|maize.*cost/i.test(p))
-    return "Maize prices on AgriBridge right now 🌽:\n\n📍 Kampala: UGX 700–800/kg\n📍 Mbarara: UGX 650–750/kg\n📍 Gulu: UGX 600–700/kg\n\nNational average: ~UGX 720/kg. Best selling months are June–August after the main harvest.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find maize listings]";
-  if (/price.*tomato|tomato.*price|how much.*tomato|tomato.*cost/i.test(p))
-    return "Tomato prices right now 🍅:\n\n📍 Kampala: UGX 1,500–2,500/kg\n📍 Mpigi (farm gate): UGX 800–1,200/kg\n\nPrices peak December–February (dry season). Mpigi and Kayunga are the top producing districts.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find tomato listings]";
-  if (/price.*matooke|matooke.*price|how much.*matooke/i.test(p))
-    return "Matooke prices 🍌:\n\n📍 Kampala: UGX 900–1,500/bunch\n📍 Mbarara / Bushenyi (farm gate): UGX 500–800/bunch\n\nYear-round demand in Kampala. Mbarara and Bushenyi farmers get the best rates.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find matooke listings]";
-  if (/price.*coffee|coffee.*price|how much.*coffee/i.test(p))
-    return "Coffee prices 2026 ☕:\n\n📍 Robusta (most common): UGX 8,000–10,000/kg\n📍 Arabica (highland): UGX 12,000–15,000/kg\n\nUganda is Africa's #1 Robusta exporter. Main harvest runs October–February. Prices have been rising due to global demand.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find coffee buyers]";
-  if (/price.*vanilla|vanilla.*price|how much.*vanilla/i.test(p))
-    return "Vanilla prices 🌿:\n\n📍 Cured beans: UGX 50,000–200,000/kg\n📍 Green beans: UGX 10,000–30,000/kg\n\nUganda's most valuable export crop, grown mainly in Kasese and Mbarara. Takes ~3 years from planting to first harvest but commands the highest return per acre.\n\n[SUGGEST:prices:📊 See live vanilla prices] [SUGGEST:market:🛒 Find vanilla buyers]";
-  if (/price.*avocado|avocado.*price|how much.*avocado/i.test(p))
-    return "Avocado prices 🥑:\n\n📍 Hass (export grade): UGX 800–1,200/kg\n📍 Local varieties: UGX 500–800/kg\n\nPeak seasons: February–May and July–October. High export demand to Europe and Middle East. Hass variety commands a premium.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find avocado buyers]";
-  if (/price.*bean|bean.*price|how much.*bean/i.test(p))
-    return "Bean prices 🫘:\n\n📍 Kampala: UGX 2,500–3,500/kg\n📍 Northern Uganda: UGX 2,000–3,000/kg\n\nK132 and NABE varieties most popular. Season B (Oct–Dec) typically gives better prices. High demand from schools, hospitals, and urban markets.\n\n[SUGGEST:prices:📊 See all live prices] [SUGGEST:market:🛒 Find bean listings]";
-  if (/price|prices|live price|market price|today.*price|price.*today/i.test(p))
-    return "Here are today's Kampala market prices 📊:\n\n🌽 Maize: UGX 750/kg ↑\n🍌 Matooke: UGX 950/bunch ↓\n🍅 Tomatoes: UGX 1,800/kg ↑\n☕ Coffee: UGX 12,000/kg ↑\n🥑 Avocado: UGX 800/kg ↑\n🌿 Vanilla: UGX 120,000/kg ↑\n🫘 Beans: UGX 3,000/kg →\n\nThese are AgriBridge farmer prices — often 20–40% better than middlemen offer.\n\n[SUGGEST:prices:📊 See full live prices table]";
+  // ── PRICES — answered only from real data (farmers' current listings), never typed-in numbers ──
+  if (/price|prices|how much|market rate|live price/i.test(p) && !/fertili[sz]er|seed|pesticide|delivery|fee|subscription|commission/i.test(p))
+    return _abChatPrices(p);
 
   // ── CROP DISEASES — give advice in chat, suggest doctor for follow-up ───
   if (/yellow.*leaf|leaf.*yellow|chlorosis/i.test(p))
@@ -8900,47 +8875,47 @@ function localAIResponse(prompt) {
 
   // ── LUGANDA BASIC SUPPORT ───────────────────────────────
   if (/gyebale|webale.*nyo|nyo.*webale/i.test(p)) return "Gyebale nyo! 👋 Ndi ku kukuyamba bulijjo. Oli wa ndowooza ki?";
-  if (/sseko|sente|bbeeyi/i.test(p)) return "Bbeeyi za leero mu Kampala 📊:\n• Kasooli (Maize): UGX 750/kg\n• Matooke: UGX 950/ekitooke\n• Kamati (Tomato): UGX 1,800/kg\n• Kawuufu (Coffee): UGX 12,000/kg\n\nOyagala okukikiriza mu ttaabulaamu ery'ebbeeyi?";
+  if (/sseko|sente|bbeeyi/i.test(p)) return "Bbeeyi 📊\n\n" + _abChatPrices(p);
 
   // ── SMART CATCH-ALL — answer about crop, then offer navigation ──────────
   const cropData = {
-    maize:      {price:'UGX 700–800/kg', season:'Mar–May, Oct–Dec', tip:'Drought-tolerant LONGE 10H variety recommended'},
-    beans:      {price:'UGX 2,500–3,500/kg', season:'Mar–May, Oct–Dec', tip:'K132 variety most popular with buyers'},
-    tomato:     {price:'UGX 1,500–2,500/kg', season:'Year-round with irrigation', tip:'Stake plants and spray preventively for blight'},
-    matooke:    {price:'UGX 900–1,500/bunch', season:'Year-round', tip:'East African Highland Banana — perennial crop'},
-    coffee:     {price:'UGX 8,000–12,000/kg', season:'Harvest Oct–Feb', tip:'Robusta grows well at 1,000–1,500m altitude'},
-    vanilla:    {price:'UGX 50,000–200,000/kg', season:'Harvest Jul–Sep', tip:'Needs shade trees and hand pollination'},
-    avocado:    {price:'UGX 500–1,200/kg', season:'Feb–May, Jul–Oct', tip:'Hass variety for export commands highest prices'},
-    cassava:    {price:'UGX 300–600/kg', season:'Plant any time, harvest 9–18 months', tip:'NAROCAS 1 variety is CMD-resistant'},
-    banana:     {price:'UGX 900–1,500/bunch', season:'Year-round', tip:'Most widely grown crop in Uganda'},
-    sorghum:    {price:'UGX 500–800/kg', season:'Mar–May, Oct–Dec', tip:'Drought-tolerant, good for northern Uganda'},
-    millet:     {price:'UGX 1,000–1,500/kg', season:'Mar–Jun', tip:'Finger millet (Eleusine) is most common'},
-    rice:       {price:'UGX 2,000–3,000/kg', season:'Rainy seasons', tip:'Namche and Supa varieties popular'},
-    groundnut:  {price:'UGX 3,000–5,000/kg', season:'Mar–Jun, Oct–Dec', tip:'Popular in West Nile and Acholi regions'},
-    cabbage:    {price:'UGX 500–1,000/head', season:'Year-round', tip:'Wakiso and Kabale are main producers'},
-    onion:      {price:'UGX 1,500–3,000/kg', season:'Dry seasons', tip:'High demand, often imported — good opportunity'},
-    pepper:     {price:'UGX 5,000–10,000/kg', season:'Year-round', tip:'Capsicum and hot pepper both in demand'},
-    mango:      {price:'UGX 500–2,000/kg', season:'Oct–Jan', tip:'Tommy Atkins and Apple mango for export'},
-    pineapple:  {price:'UGX 1,000–3,000/fruit', season:'Year-round', tip:'Kayunga district is Uganda\'s pineapple hub'},
-    watermelon: {price:'UGX 2,000–5,000/fruit', season:'Dry seasons', tip:'Fast 60-day crop, high urban demand'},
-    passion:    {price:'UGX 2,000–4,000/kg', season:'Year-round', tip:'Purple passion fruit most common in Uganda'},
-    potato:     {price:'UGX 500–1,200/kg', season:'Mar–Jun, Oct–Jan', tip:'Irish potato — Kabale and Kisoro main producers'},
-    sunflower:  {price:'UGX 1,200–1,800/kg', season:'Mar–Jun', tip:'Oil crop — good market with Mukwano Industries'},
-    soybean:    {price:'UGX 1,500–2,500/kg', season:'Mar–Jun, Oct–Dec', tip:'Growing market for animal feed and human food'},
+    maize:      {season:'Mar–May, Oct–Dec', tip:'Drought-tolerant LONGE 10H variety recommended'},
+    beans:      {season:'Mar–May, Oct–Dec', tip:'K132 variety most popular with buyers'},
+    tomato:     {season:'Year-round with irrigation', tip:'Stake plants and spray preventively for blight'},
+    matooke:    {season:'Year-round', tip:'East African Highland Banana — perennial crop'},
+    coffee:     {season:'Harvest Oct–Feb', tip:'Robusta grows well at 1,000–1,500m altitude'},
+    vanilla:    {season:'Harvest Jul–Sep', tip:'Needs shade trees and hand pollination'},
+    avocado:    {season:'Feb–May, Jul–Oct', tip:'Hass variety for export commands highest prices'},
+    cassava:    {season:'Plant any time, harvest 9–18 months', tip:'NAROCAS 1 variety is CMD-resistant'},
+    banana:     {season:'Year-round', tip:'Most widely grown crop in Uganda'},
+    sorghum:    {season:'Mar–May, Oct–Dec', tip:'Drought-tolerant, good for northern Uganda'},
+    millet:     {season:'Mar–Jun', tip:'Finger millet (Eleusine) is most common'},
+    rice:       {season:'Rainy seasons', tip:'Namche and Supa varieties popular'},
+    groundnut:  {season:'Mar–Jun, Oct–Dec', tip:'Popular in West Nile and Acholi regions'},
+    cabbage:    {season:'Year-round', tip:'Wakiso and Kabale are main producers'},
+    onion:      {season:'Dry seasons', tip:'High demand, often imported — good opportunity'},
+    pepper:     {season:'Year-round', tip:'Capsicum and hot pepper both in demand'},
+    mango:      {season:'Oct–Jan', tip:'Tommy Atkins and Apple mango for export'},
+    pineapple:  {season:'Year-round', tip:'Kayunga district is Uganda\'s pineapple hub'},
+    watermelon: {season:'Dry seasons', tip:'Fast 60-day crop, high urban demand'},
+    passion:    {season:'Year-round', tip:'Purple passion fruit most common in Uganda'},
+    potato:     {season:'Mar–Jun, Oct–Jan', tip:'Irish potato — Kabale and Kisoro main producers'},
+    sunflower:  {season:'Mar–Jun', tip:'Oil crop — good market with Mukwano Industries'},
+    soybean:    {season:'Mar–Jun, Oct–Dec', tip:'Growing market for animal feed and human food'},
   };
   for (const [c, d] of Object.entries(cropData)) {
     if (p.includes(c)) {
       if (/price|cost|how much|worth|market|sell|buying|selling/i.test(p))
-        return `${c.charAt(0).toUpperCase()+c.slice(1)} prices 📊:\n\n💰 ${d.price}\n📅 Growing season: ${d.season}\n💡 Tip: ${d.tip}\n\nThis is the AgriBridge reference price. Actual listings may vary.\n\n[SUGGEST:prices:📊 See live price table] [SUGGEST:market:🛒 Browse listings]`;
+        return `${c.charAt(0).toUpperCase()+c.slice(1)} prices 📊:\n\n💰 ${_abCropLine(c)}\n📅 Growing season: ${d.season}\n💡 Tip: ${d.tip}\n\nThese are farmers' asking prices; confirm with the seller before you order.\n\n[SUGGEST:prices:📊 See live price table] [SUGGEST:market:🛒 Browse listings]`;
       if (/plant|grow|when|season|soil|fertilize|harvest|how to/i.test(p))
-        return `${c.charAt(0).toUpperCase()+c.slice(1)} growing guide 🌱:\n\n📅 Season: ${d.season}\n💰 Market price: ${d.price}\n💡 Key tip: ${d.tip}\n\nWhat specifically do you need help with — soil preparation, pest control, harvest timing, or finding buyers?\n\n[SUGGEST:training:🎓 Free growing videos]`;
+        return `${c.charAt(0).toUpperCase()+c.slice(1)} growing guide 🌱:\n\n📅 Season: ${d.season}\n💰 Market price: ${_abCropLine(c)}\n💡 Key tip: ${d.tip}\n\nWhat specifically do you need help with — soil preparation, pest control, harvest timing, or finding buyers?\n\n[SUGGEST:training:🎓 Free growing videos]`;
       if (/disease|sick|problem|yellow|brown|spot|blight|wilt|rot|pest|worm|bug/i.test(p))
         return `For ${c} disease problems 🩺, describe what you see:\n• Colour changes (yellow, brown, purple)?\n• Spots, streaks, or patches?\n• Wilting or stunted growth?\n• Pests visible?\n\nTell me the symptoms and I'll advise on treatment.\n\n[SUGGEST:doctor:🩺 Open AI Crop Doctor]`;
       if (/buy|order|find|where.*get|looking for/i.test(p))
         return `Looking for ${c} to buy? 🛒\n\nAgriBridge has verified farmer listings across Uganda at fair prices — no middlemen. You can filter by district to find produce near you.\n\n[SUGGEST:market:🛒 Browse ${c} listings]`;
       if (/sell|list|post/i.test(p))
-        return `Selling your ${c} on AgriBridge is free! 🌾\n\nCurrent market price: ${d.price}\n\nTips to sell faster:\n• Add a clear photo\n• State quantity and quality grade\n• Include your district\n\n[SUGGEST:market:📝 Create a listing]`;
-      return `I can help you with ${c}! 🌾\n\nCurrent price: ${d.price}\nSeason: ${d.season}\n\nWhat would you like to know?\n• Prices and market trends\n• How to grow it\n• Disease or pest problems\n• Find buyers or sellers`;
+        return `Selling your ${c} on AgriBridge is free! 🌾\n\nCurrent market price: ${_abCropLine(c)}\n\nTips to sell faster:\n• Add a clear photo\n• State quantity and quality grade\n• Include your district\n\n[SUGGEST:market:📝 Create a listing]`;
+      return `I can help you with ${c}! 🌾\n\nCurrent price: ${_abCropLine(c)}\nSeason: ${d.season}\n\nWhat would you like to know?\n• Prices and market trends\n• How to grow it\n• Disease or pest problems\n• Find buyers or sellers`;
     }
   }
 
@@ -9022,11 +8997,73 @@ function stopVoice() {
 // ─────────────────────────────────────────────────────────────────
 // PRICES PAGE
 // ─────────────────────────────────────────────────────────────────
+// ── Price honesty: anything shown as a price must come from real listings or saved market data ──
+var _abBoardP = null;
+function abBoard(force){
+  if (liveBoard && !force) return Promise.resolve(liveBoard);
+  if (_abBoardP && !force) return _abBoardP;
+  _abBoardP = (async function(){
+    try {
+      const c = new AbortController(), t = setTimeout(function(){ c.abort(); }, 8000);
+      const r = await fetch(USSD_API+'/api/market/live', { cache:'no-store', signal:c.signal });
+      clearTimeout(t);
+      const j = await r.json();
+      if (r.ok && j && j.ok) { liveBoard = j; return j; }
+    } catch(e) {}
+    return null;
+  })();
+  _abBoardP.then(function(){ _abBoardP = null; });
+  return _abBoardP;
+}
+function _abFmtPrice(r){
+  const f = function(n){ return Number(n).toLocaleString('en-UG'); };
+  if (r.avg) return 'UGX '+f(r.avg)+'/kg average asking price'+(r.sellers?' ('+r.sellers+' seller'+(r.sellers>1?'s':'')+(r.low!==r.high?', '+f(r.low)+'–'+f(r.high):'')+')':'');
+  if (r.ref_price) return 'UGX '+f(r.ref_price)+'/kg reference'+(r.ref_market?' ('+r.ref_market+')':'');
+  return null;
+}
+function _abRowsFor(text){
+  const rows = (liveBoard && liveBoard.rows) || [];
+  return rows.filter(function(r){
+    const c = String(r.crop||'').toLowerCase(); if (c.length < 3) return false;
+    return text.indexOf(c) >= 0 || text.indexOf(c.replace(/(es|s)$/,'')) >= 0;
+  });
+}
+function _abCropLine(name){
+  const rows = _abRowsFor(String(name).toLowerCase());
+  const t = rows.length ? _abFmtPrice(rows[0]) : null;
+  return t || 'no current farmer listings yet, see the Prices page';
+}
+function _abChatPrices(p){
+  if (!liveBoard || !liveBoard.rows) {
+    abBoard();
+    return "I'm fetching the latest prices 📊. Ask me again in a few seconds, or open the live price table.\n\n[SUGGEST:prices:📊 See live prices]";
+  }
+  const named = _abRowsFor(String(p).toLowerCase()).filter(function(r){ return _abFmtPrice(r); });
+  const rows = (named.length ? named : liveBoard.rows.filter(function(r){ return _abFmtPrice(r); })).slice(0, 8);
+  if (!rows.length) return "There are no current price listings yet, and I won't guess numbers. Farmers who list produce set the first prices.\n\n[SUGGEST:prices:📊 Open prices page]";
+  const when = liveBoard.updated_at ? new Date(liveBoard.updated_at).toLocaleTimeString('en-UG',{hour:'2-digit',minute:'2-digit'}) : '';
+  return 'Current prices on AgriBridge 📊:\n\n' + rows.map(function(r){ return getCropEmoji(r.crop)+' '+r.crop+': '+_abFmtPrice(r); }).join('\n') +
+    '\n\nThese are farmers\' asking prices from live listings'+(when?' (updated '+when+')':'')+', not fixed market rates. Confirm the price with the seller before you order.\n\n[SUGGEST:prices:📊 See full price table] [SUGGEST:market:🛒 Browse listings]';
+}
+async function abLoadTicker(){
+  const wrap = document.querySelector('.ticker-wrap'), box = document.getElementById('priceTicker');
+  if (!wrap || !box) return;
+  const board = await abBoard(true);
+  const rows = ((board && board.rows) || []).filter(function(r){ return r.avg; }).slice(0, 12);
+  if (!rows.length) { wrap.classList.add('ab-empty'); box.innerHTML = ''; return; }
+  box.innerHTML = '<span class="ticker-item">Farmers\' asking prices</span>' + rows.map(function(r){
+    const has = r.change_pct !== null && r.change_pct !== undefined;
+    const arrow = has ? (r.change_pct >= 0 ? ' ↑' : ' ↓') + Math.abs(r.change_pct).toFixed(1)+'%' : '';
+    return '<span class="ticker-item">'+escHtml(r.crop)+' <span class="'+(has ? (r.change_pct>=0?'up':'dn') : 'an')+'">UGX '+Number(r.avg).toLocaleString('en-UG')+'/kg'+arrow+'</span></span>';
+  }).join('');
+  wrap.classList.remove('ab-empty');
+}
+setTimeout(abLoadTicker, 1500);
+setInterval(abLoadTicker, 120000);
 async function loadPrices(force) {
   if (!force && allPrices.length > 0) { renderPrices(); loadLiveBoard(); return; }
   const data = await sb('market_prices', { select:'crop_name,market,district,price_per_kg,change_pct,price_date', filters:[['order','price_date.desc']] });
   if (data && data.length) allPrices = data;
-  else if (!allPrices.length) allPrices = samplePrices();
   renderPrices();
   loadLiveBoard();
 }
@@ -9079,6 +9116,7 @@ function renderPrices() {
   if (liveBoard && liveBoard.rows && liveBoard.rows.length) { renderLiveRows(tbody); return; }
   // Fallback while the live board is loading or unreachable: saved market reference prices.
   let list = allPrices;
+  if (!list.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--text2)">Prices are not available right now. We do not show estimated numbers. Please check again shortly.</td></tr>'; return; }
   if (priceFilter !== 'all') list = list.filter(p => (p.market||'').includes(priceFilter));
   tbody.innerHTML = list.map(p => {
     const hasChg = (p.change_pct !== null && p.change_pct !== undefined);
@@ -9407,8 +9445,8 @@ async function callUssdApi(text) {
 function localUssdFallback(text) {
   const inputs=text?text.split('*'):[]; const depth=inputs.length; const last=inputs[inputs.length-1]||''; let response='';
   if(text===''){ response='CON Welcome to AgriBridge 🌾\nUganda Farm-to-Table\n\n1. Crop Prices\n2. List Produce\n3. Find Buyers\n4. Animal Prices\n5. Training Tips\n6. My Account\n7. Register'; }
-  else if(inputs[0]==='1'){ response=depth===1?'CON Choose crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Coffee\n5. Cassava\n0. Back':'END Maize price Kampala:\nUGX 750/kg (↑5%)\nNational avg: UGX 720/kg'; }
-  else if(inputs[0]==='4'){ response=depth===1?'CON Animal Prices:\n1. Cattle\n2. Goats\n3. Chicken\n4. Fish\n0. Back':'END Cattle (Ankole):\nUGX 2,500,000–3,500,000/head\nContact: *789# opt 3 for buyers'; }
+  else if(inputs[0]==='1'){ response=depth===1?'CON Choose crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Coffee\n5. Cassava\n0. Back':'END Demo only.\nDial *789# on your phone\nfor current prices.'; }
+  else if(inputs[0]==='4'){ response=depth===1?'CON Animal Prices:\n1. Cattle\n2. Goats\n3. Chicken\n4. Fish\n0. Back':'END Demo only.\nDial *789# on your phone\nfor current prices.'; }
   else if(inputs[0]==='2'){ response=depth===1?'CON Select crop:\n1. Maize\n2. Matooke\n3. Tomatoes\n4. Other':'END Listing created!\nRef: AB-'+Math.floor(Math.random()*90000+10000)+'\nBuyers will contact you.'; }
   else if(inputs[0]==='7'){ response=depth===1?'CON Enter your name\n(type and press Send)':depth===2?'CON Select district:\n1. Kampala  2. Mbarara\n3. Gulu  4. Jinja':'END Registration done!\nWelcome to AgriBridge!\nSMS sent to your phone.'; }
   else { response='CON Welcome to AgriBridge 🌾\n1. Crop Prices\n2. List Produce\n3. Find Buyers\n4. Animal Prices\n5. Training Tips\n6. My Account\n7. Register'; }
@@ -12164,7 +12202,7 @@ function _escHtmlDup(s) {
 
 function renderHomePrices(){
   const el=document.getElementById('hd-prices'); if(!el) return;
-  const src=(typeof allPrices!=='undefined'&&allPrices&&allPrices.length)?allPrices:samplePrices();
+  const src=(typeof allPrices!=='undefined'&&allPrices&&allPrices.length)?allPrices:[];
   const want=['Maize','Beans','Rice','Coffee','Tomatoes','Matooke'];
   let rows=want.map(n=>src.find(p=>(p.crop_name||'').toLowerCase()===n.toLowerCase())).filter(Boolean);
   if(rows.length<3) rows=src.slice();
@@ -13936,7 +13974,6 @@ function updateOnlineStatus(){ const b=document.getElementById('offlineBanner');
 // SAMPLE DATA FALLBACKS
 // ─────────────────────────────────────────────────────────────────
 function sampleListings(){ return [{ id:1, crop_name:'Tomatoes', farmer_name:'Grace Nakato', district:'Mpigi', quantity_kg:500, price_per_kg:1800, category:'vegetables', is_organic:true, is_verified:true },{ id:2, crop_name:'Maize', farmer_name:'John Okello', district:'Gulu', quantity_kg:2000, price_per_kg:750, category:'grains' },{ id:3, crop_name:'Matooke', farmer_name:'Sarah Nabirye', district:'Mbarara', quantity_kg:300, price_per_kg:950, category:'staples', is_verified:true },{ id:4, crop_name:'Coffee (Arabica)', farmer_name:'Moses Kiggundu', district:'Bugisu', quantity_kg:800, price_per_kg:12000, category:'cash crops', is_organic:true },{ id:5, crop_name:'Avocado', farmer_name:'Betty Atim', district:'Kasese', quantity_kg:400, price_per_kg:900, category:'fruits', is_verified:true },{ id:6, crop_name:'Vanilla', farmer_name:'David Ssemwanga', district:'Mukono', quantity_kg:50, price_per_kg:120000, category:'cash crops', is_organic:true }]; }
-function samplePrices(){ return [{ crop_name:'Maize',market:'Kampala',price_per_kg:750,change_pct:5.2,date:'Today' },{ crop_name:'Matooke',market:'Kampala',price_per_kg:950,change_pct:-2.1,date:'Today' },{ crop_name:'Tomatoes',market:'Kampala',price_per_kg:1800,change_pct:8.3,date:'Today' },{ crop_name:'Coffee',market:'Kampala',price_per_kg:12000,change_pct:3.1,date:'Today' },{ crop_name:'Irish Potato',market:'Mbarara',price_per_kg:900,change_pct:-1.5,date:'Today' },{ crop_name:'Vanilla',market:'Kampala',price_per_kg:120000,change_pct:12.0,date:'Today' },{ crop_name:'Avocado',market:'Jinja',price_per_kg:800,change_pct:6.5,date:'Today' },{ crop_name:'Cassava',market:'Gulu',price_per_kg:500,change_pct:-3.2,date:'Today' },{ crop_name:'Pineapple',market:'Kampala',price_per_kg:1200,change_pct:4.1,date:'Today' },{ crop_name:'Onions',market:'Mbarara',price_per_kg:2200,change_pct:-0.8,date:'Today' }]; }
 function sampleTraining(){ return [{ id:1, title:'Soil Preparation for Maize', description:'Learn soil testing, pH adjustment, and bed preparation for high-yield maize in Uganda.', level:'beginner', duration_mins:45, video_url:'https://www.youtube.com/results?search_query=maize+soil+preparation+Uganda' },{ id:2, title:'Post-Harvest Handling & Storage', description:'Reduce post-harvest losses with proper drying, sorting, and hermetic storage.', level:'beginner', duration_mins:35, video_url:'https://www.youtube.com/results?search_query=post+harvest+grain+storage+Uganda' },{ id:3, title:'Organic Pest & Disease Control', description:'Natural, cost-effective methods to protect crops without expensive chemicals.', level:'intermediate', duration_mins:60, video_url:'https://www.youtube.com/results?search_query=organic+pest+control+Uganda+IITA' },{ id:4, title:'Cattle Vaccination & ECF Prevention', description:'How to protect your cattle herd from East Coast Fever and FMD in Uganda.', level:'beginner', duration_mins:40, video_url:'https://www.youtube.com/results?search_query=cattle+vaccination+ECF+Uganda+NaLIRRI' },{ id:5, title:'Broiler Chicken Farming Basics', description:'Setup, feeding, vaccination schedule and biosecurity for profitable broiler production.', level:'beginner', duration_mins:50, video_url:'https://www.youtube.com/results?search_query=broiler+chicken+farming+Uganda+beginners' },{ id:6, title:'Fish Farming (Tilapia) in Uganda', description:'Pond setup, stocking, feeding and disease management for Nile tilapia production.', level:'intermediate', duration_mins:55, video_url:'https://www.youtube.com/results?search_query=tilapia+fish+farming+Uganda+pond+management' },{ id:7, title:'Mobile Money for Farm Business', description:'How to use MTN MoMo and Airtel Money to receive payments and keep farm records.', level:'beginner', duration_mins:25, video_url:'https://www.youtube.com/results?search_query=MTN+mobile+money+Uganda+farmers+business' },{ id:8, title:'Market Pricing & Selling Strategy', description:'Time your sales for maximum profit. Avoid seasonal glut. Negotiate better prices.', level:'advanced', duration_mins:40, video_url:'https://www.youtube.com/results?search_query=crop+market+pricing+Uganda+farmers+cooperative' }]; }
 function sampleAlerts(){ return [{ message:'Delivery DEL-2026-001 picked up from Mbarara farm — ETA Kampala 3hrs', time:'10 min ago' },{ message:'Order AB-2026-045 confirmed: 500kg tomatoes Mpigi to Nakasero Market', time:'35 min ago' },{ message:'Delivery DEL-2026-002 arrived at Nakasero Market — signature required', time:'1 hr ago' },{ message:'New order: 200kg maize from Gulu to Owino Market', time:'2 hrs ago' }]; }
 
@@ -13978,7 +14015,7 @@ document.addEventListener('keydown', e => {
 // ─────────────────────────────────────────────────────────────────
 // ── Splash slider ──
 var _spIdx = 0;
-var _spLabels = ['🌽 Fresh Maize — UGX 900 /kg (Gulu)','🐂 Ankole Cattle — UGX 1,200,000 (Mbarara)','🥜 Groundnuts — UGX 3,500 /kg (Lira)'];
+var _spLabels = ['🌽 Fresh maize — direct from Gulu farmers','🐂 Ankole cattle — direct from Mbarara farmers','🥜 Groundnuts — direct from Lira farmers'];
 var _spTimer = null;
 function spSlideTo(i){
   var slides = document.querySelectorAll('.sp-slide');
