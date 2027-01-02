@@ -862,3 +862,31 @@ def test_malformed_authoritative_role_response_does_not_use_accepted_fallback_te
     r = client.post("/api/orders", json={"items": []}, headers={"Authorization": "Bearer tok"})
     assert r.status_code == 503 and r.get_json()["code"] == "legal_check_failed"
     assert len(reads) == 2 and "private details" not in r.get_data(as_text=True)
+
+
+def test_a_blocked_order_alerts_the_owner_once_and_names_the_reason(client, api, monkeypatch):
+    """The gate refuses before create_order runs, so its own failure alert never fires."""
+    sent = []
+    monkeypatch.setattr(app_mod, "_discord_notify", lambda **kw: sent.append(kw))
+    monkeypatch.setattr(app_mod, "_ORDER_BLOCK_SEEN", {})
+    _as(monkeypatch, "u1")
+    monkeypatch.setattr(app_mod, "LEGAL_ENFORCED", True)
+    monkeypatch.setattr(app_mod, "ORDER_SERVICE", _Orders())
+    assert client.post("/api/orders", json={"items": []}).status_code == 403
+    assert client.post("/api/orders", json={"items": []}).status_code == 403
+    assert len(sent) == 1, "repeat refusals for one buyer are alerted once"
+    assert sent[0]["event_type"] == "order.blocked"
+    assert "legal_acceptance_required" in sent[0]["description"] and "u1" in sent[0]["description"]
+
+
+def test_an_accepted_buyer_triggers_no_blocked_alert(client, api, monkeypatch):
+    sent = []
+    monkeypatch.setattr(app_mod, "_discord_notify", lambda **kw: sent.append(kw))
+    monkeypatch.setattr(app_mod, "_ORDER_BLOCK_SEEN", {})
+    _as(monkeypatch, "u1")
+    monkeypatch.setattr(app_mod, "LEGAL_ENFORCED", True)
+    monkeypatch.setattr(app_mod, "ORDER_SERVICE", _Orders())
+    docs = [{"doc_type": d["doc_type"], "version": d["version"]} for d in api.required_documents("farmer")]
+    api.accept(user_id="u1", role="farmer", documents=docs, method="login_review")
+    assert client.post("/api/orders", json={"items": []}).status_code == 201
+    assert not [m for m in sent if m.get("event_type") == "order.blocked"]

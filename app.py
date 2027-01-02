@@ -280,13 +280,61 @@ def _enforce_marketplace_legal():
             or request.endpoint in _LEGAL_EXEMPT_ENDPOINTS):
         return None
     view = app.view_functions[request.endpoint]
+    is_order = request.endpoint == 'create_order'
     blocked = _LIMITER.check(*getattr(view, 'rate_limit', (request.endpoint, 30, 60)))
     if blocked:
+        if is_order:
+            _alert_order_blocked(blocked)
         return blocked
     uid, err = verify_supabase_user()
     if err:
+        if is_order:
+            _alert_order_blocked(err)
         return err
-    return legal_gate(uid)
+    gate = legal_gate(uid)
+    if gate is not None and is_order:
+        _alert_order_blocked(gate, uid)
+    return gate
+
+
+_ORDER_BLOCK_SEEN: dict = {}
+
+
+def _alert_order_blocked(resp, uid=None):
+    """Tell the owner when an order is refused before it is created.
+
+    These refusals (terms not accepted, account type missing, expired login, rate limit)
+    happen in a before_request hook, so the order code never runs and its own
+    'Order Failed' alert never fires. Without this the owner sees nothing while a buyer
+    is stuck. Best-effort, and repeated refusals for one buyer are alerted once per 10 minutes.
+    """
+    try:
+        body, status = (resp if isinstance(resp, tuple) else (resp, getattr(resp, 'status_code', 0)))
+        payload = (body.get_json(silent=True) if hasattr(body, 'get_json') else None) or {}
+        code = str(payload.get('code') or payload.get('error') or 'blocked')[:80]
+        status = status if isinstance(status, int) else getattr(body, 'status_code', 0)
+        key = (uid or request.remote_addr or '-', code)
+        now = _time.time()
+        if now - _ORDER_BLOCK_SEEN.get(key, 0) < 600:
+            return
+        _ORDER_BLOCK_SEEN[key] = now
+        if len(_ORDER_BLOCK_SEEN) > 2000:
+            _ORDER_BLOCK_SEEN.clear()
+        _discord_notify(
+            event_type='order.blocked',
+            title='⚠️ Order blocked before it was created',
+            description=(
+                f"**Reason:** {code}\n"
+                f"**Status:** {status}\n"
+                f"**Buyer ID:** `{uid or 'unknown'}`\n"
+                f"**Meaning:** the customer pressed Place order but the server refused it, so no order exists."
+            ),
+            severity='warning',
+        )
+        if uid:  # never let logging trigger another auth lookup on the refused paths
+            _log_system_event('order_blocked', {'code': code, 'status': status}, severity='warning', user_id=uid)
+    except Exception as _e:
+        log.warning('order.blocked_alert_failed', error=str(_e))
 
 
 @app.after_request
