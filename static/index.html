@@ -1141,6 +1141,9 @@ html.is-web:not(.app-entered) #webLanding{
 html.is-web:not(.app-entered) body{overflow:hidden}
 /* Modals must float above the landing page overlay */
 html.is-web:not(.app-entered) .modal-overlay{z-index:7000}
+/* ID rules above (legal review 520, privacy request 530) would otherwise sink these under the landing */
+html.is-web:not(.app-entered) #legalReviewModal{z-index:7010}
+html.is-web:not(.app-entered) #privacyRequestModal{z-index:7020}
 #webLanding *{box-sizing:border-box}
 
 /* ── PWA AUTH GATE ── */
@@ -5219,6 +5222,7 @@ AgriBridge service</div>
         <div style="font-size:2rem;margin-bottom:8px">🔐</div>
         <div style="font-weight:700;margin-bottom:6px">Pay with Pesapal</div>
         <div style="font-size:0.82rem;color:var(--text2);line-height:1.5">You'll pay on <strong style="color:var(--text)">Pesapal's secure page</strong> with Visa, Mastercard, or mobile money.</div>
+        <div style="font-size:0.74rem;color:var(--text2);margin-top:8px">You may also choose to set up a recurring payment for future orders on Pesapal's page. Recurring payments are optional and can be cancelled at any time from the Pesapal dashboard.</div>
       </div>
 
       <!-- Delivery address (tucked below, collapsed by default) -->
@@ -12877,6 +12881,8 @@ function renderFarmerProfile() {
         '<div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.verification') + '</div><div class="fpr-row-sub">' + (verified ? t('profile.verified_by') : t('profile.not_verified')) + '</div></div>' +
       '</div>' +
 
+      ((r.sub_county || r.village) ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">📍</div><div class="fpr-row-body"><div class="fpr-row-label">Farm location</div><div class="fpr-row-sub">' + escHtml([r.sub_county, r.village].filter(Boolean).join(' · ')) + '</div></div></div>' : '') +
+
       (r.farm_size_acres ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">🌾</div><div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.farm_size') + '</div><div class="fpr-row-sub">' + Number(r.farm_size_acres) + ' acres</div></div></div>' : '') +
 
       (r.crops_grown && r.crops_grown.length ? '<div class="fpr-row" style="cursor:default"><div class="fpr-row-ic" style="background:rgba(23,224,107,.12)">🌱</div><div class="fpr-row-body"><div class="fpr-row-label">' + t('profile.crops') + '</div><div class="fpr-row-sub">' + escHtml(r.crops_grown.join(', ')) + '</div></div></div>' : '') +
@@ -12998,7 +13004,6 @@ async function saveFarmerProfile() {
     showToast('Could not save your profile — check your connection');
   } finally {
     _fprSaving = false;
-    if (btn) { btn.disabled = false; btn.textContent = btn.dataset.orig || 'Save changes'; }
   }
 }
 async function saveFarmerPhoto(input) {
@@ -15007,11 +15012,12 @@ var ROLE_PAGES = {
            'doctor','supply','community','about','contact'],
   hotel:  ['home','market','b2b','delivery','community','about','contact'],
 };
-// Bottom nav items each role sees
+// Bottom nav items each role sees. The farmer/exporter labels are getters: this table is
+// built before the real t() exists, so a plain t(..) here froze the raw keys ('nav.home').
 var ROLE_NAV = {
   guest:  [{page:'home',icon:'🏠',label:'Home'},{page:'market',icon:'🛒',label:'Browse'},{page:'about',icon:'💡',label:'About'},{page:'contact',icon:'✉️',label:'Contact'}],
-  farmer: [{page:'home',icon:'🏠',label:t('nav.home')},{page:'farmer-produce',icon:'🌾',label:t('nav.produce')},{page:'farmer-orders',icon:'📥',label:t('nav.orders')},{page:'farmer-earnings',icon:'💰',label:t('nav.earnings')},{page:'farmer-profile',icon:'👤',label:t('nav.more')}],
-  exporter: [{page:'home',icon:'🏠',label:t('nav.home')},{page:'farmer-produce',icon:'🌾',label:t('nav.produce')},{page:'farmer-orders',icon:'📥',label:t('nav.orders')},{page:'farmer-earnings',icon:'💰',label:t('nav.earnings')},{page:'farmer-profile',icon:'👤',label:t('nav.more')}],
+  farmer: [{page:'home',icon:'🏠',get label(){return t('nav.home')}},{page:'farmer-produce',icon:'🌾',get label(){return t('nav.produce')}},{page:'farmer-orders',icon:'📥',get label(){return t('nav.orders')}},{page:'farmer-earnings',icon:'💰',get label(){return t('nav.earnings')}},{page:'farmer-profile',icon:'👤',get label(){return t('nav.more')}}],
+  exporter: [{page:'home',icon:'🏠',get label(){return t('nav.home')}},{page:'farmer-produce',icon:'🌾',get label(){return t('nav.produce')}},{page:'farmer-orders',icon:'📥',get label(){return t('nav.orders')}},{page:'farmer-earnings',icon:'💰',get label(){return t('nav.earnings')}},{page:'farmer-profile',icon:'👤',get label(){return t('nav.more')}}],
   vendor: [{page:'home',icon:'🏠',label:'Home'},{page:'market',icon:'🛒',label:'Market'},{page:'prices',icon:'📊',label:'Prices'},{page:'animals',icon:'🐄',label:'Animals'},{page:'delivery',icon:'🚚',label:'Orders'}],
   hotel:  [{page:'home',icon:'🏠',label:'Home'},{page:'b2b',icon:'🏢',label:'B2B Portal'},{page:'market',icon:'🛒',label:'Browse'},{page:'delivery',icon:'🚚',label:'Deliveries'},{page:'contact',icon:'✉️',label:'Support'}],
   supplier:[{page:'home',icon:'🏠',label:'Home'},{page:'dashboard',icon:'🏪',label:'My Store'},{page:'supply',icon:'🌱',label:'Supplies'},{page:'delivery',icon:'🚚',label:'Orders'},{page:'market',icon:'🛒',label:'Market'}],
@@ -15938,6 +15944,7 @@ async function logOut(){
   basketItems=[]; appliedPromo=null;
   localStorage.removeItem('ab_basket'); localStorage.removeItem('ab_promo');
   renderBasket(); updateBasketBadge();
+  try{ showPage('home'); }catch(e){}
   // Remove the app gate — user lands back on the welcome/landing screen
   try{ sessionStorage.removeItem('ab_entered'); }catch(e){}
   try{ document.documentElement.classList.remove('app-entered'); }catch(e){}
@@ -16888,7 +16895,8 @@ document.addEventListener('DOMContentLoaded', function() {
 .reg2-chk-row input[type=checkbox]{margin-top:2px;flex-shrink:0;accent-color:var(--green);width:15px;height:15px}
 .reg2-chk-row a{color:var(--green);text-decoration:none}
 .reg2-role-terms{font-size:.72rem;color:var(--text2);margin-top:5px;padding-left:24px}
-.reg2-legal-err{font-size:.74rem;color:#f44336;margin-top:5px;padding-left:24px;display:none}
+.reg2-legal-err{font-size:.74rem;color:#f44336;margin-top:5px;padding-left:24px}
+.reg2-legal-err[hidden]{display:none}
 .reg2-legal-note{font-size:.7rem;color:var(--text2);margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
 /* Buttons */
 .reg2-btn-primary{width:100%;padding:13px;background:var(--green);color:#04160c;border:none;border-radius:12px;font-size:.95rem;font-weight:800;cursor:pointer;font-family:inherit;margin-bottom:0;transition:opacity .15s}
@@ -16941,7 +16949,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <div class="reg2-sub">Create your free account — takes under 2 minutes</div>
 
       <!-- Google -->
-      <div id="googleRegisterWrap">
+      <div id="googleRegisterWrap" style="display:none">
         <button type="button" class="reg2-google" id="googleRegisterBtn" onclick="doGoogleLogin('register')">
           <svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
           Continue with Google
@@ -17049,21 +17057,31 @@ document.addEventListener('DOMContentLoaded', function() {
         <option value="supplier">Supplier / Input Seller</option>
         <option value="exporter">Exporter / Trading Co.</option>
       </select>
-      <div class="reg2-roles">
-        <div class="reg2-role-card selected" onclick="reg2SelectRole('farmer')">
+      <div class="reg2-roles" role="radiogroup" aria-label="Account type">
+        <div class="reg2-role-card selected" data-role="farmer" role="radio" tabindex="0" aria-checked="true" onclick="reg2SelectRole('farmer')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reg2SelectRole('farmer')}">
           <div class="reg2-role-card-icon">🌾</div>
           <div class="reg2-role-card-label">Farmer</div>
           <div class="reg2-role-card-desc">Produce &amp; manage listings</div>
         </div>
-        <div class="reg2-role-card" onclick="reg2SelectRole('vendor')">
+        <div class="reg2-role-card" data-role="vendor" role="radio" tabindex="0" aria-checked="false" onclick="reg2SelectRole('vendor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reg2SelectRole('vendor')}">
           <div class="reg2-role-card-icon">🛒</div>
           <div class="reg2-role-card-label">Buyer</div>
           <div class="reg2-role-card-desc">Discover &amp; purchase produce</div>
         </div>
-        <div class="reg2-role-card" onclick="reg2SelectRole('supplier')">
-          <div class="reg2-role-card-icon">🚛</div>
-          <div class="reg2-role-card-label">Transporter</div>
-          <div class="reg2-role-card-desc">Manage deliveries</div>
+        <div class="reg2-role-card" data-role="hotel" role="radio" tabindex="0" aria-checked="false" onclick="reg2SelectRole('hotel')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reg2SelectRole('hotel')}">
+          <div class="reg2-role-card-icon">🏨</div>
+          <div class="reg2-role-card-label">Hotel / Restaurant</div>
+          <div class="reg2-role-card-desc">Buy fresh in volume</div>
+        </div>
+        <div class="reg2-role-card" data-role="supplier" role="radio" tabindex="0" aria-checked="false" onclick="reg2SelectRole('supplier')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reg2SelectRole('supplier')}">
+          <div class="reg2-role-card-icon">🏪</div>
+          <div class="reg2-role-card-label">Supplier</div>
+          <div class="reg2-role-card-desc">Sell farm inputs</div>
+        </div>
+        <div class="reg2-role-card" data-role="exporter" role="radio" tabindex="0" aria-checked="false" onclick="reg2SelectRole('exporter')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();reg2SelectRole('exporter')}">
+          <div class="reg2-role-card-icon">🌍</div>
+          <div class="reg2-role-card-label">Exporter</div>
+          <div class="reg2-role-card-desc">Trade &amp; export produce</div>
         </div>
       </div>
       <div class="reg2-inline-err" id="regRoleErr" style="margin-bottom:10px">Please select your account type.</div>
@@ -17077,17 +17095,17 @@ document.addEventListener('DOMContentLoaded', function() {
       <!-- Legal -->
       <div class="legal-box reg2-legal" id="regLegalBox">
         <label class="reg2-chk-row" for="regAcceptTerms">
-          <input type="checkbox" id="regAcceptTerms" required aria-required="true" onchange="clearTermsErr()">
-          <span>I agree to the AgriBridge <a href="legal/terms-of-use.html" target="_blank" rel="noopener" id="regTermsLink">Terms of Use</a>, <a href="legal/privacy-policy.html" target="_blank" rel="noopener" id="regPrivacyLink">Privacy Policy</a>, <a href="legal/cookie-policy.html" target="_blank" rel="noopener">Cookie Policy</a>, <a href="legal/index.html" target="_blank" rel="noopener">Payment &amp; Refund</a> and <a href="legal/index.html" target="_blank" rel="noopener">Delivery &amp; Dispute</a> policies.</span>
+          <input type="checkbox" id="regAcceptTerms" required aria-required="true" aria-describedby="regRoleTermsLine regTermsErr" onchange="clearTermsErr()">
+          <span>I agree to the AgriBridge <a href="legal/terms-of-use.html" target="_blank" rel="noopener" id="regTermsLink">Terms of Use</a>, the <a href="legal/index.html" target="_blank" rel="noopener">Legal Centre</a> policies (Payment &amp; Refund, Delivery &amp; Dispute and Acceptable Use) and the terms for my selected account role, and acknowledge that I have read the <a href="legal/privacy-policy.html" target="_blank" rel="noopener" id="regPrivacyLink">Privacy Policy</a> and <a href="legal/cookie-policy.html" target="_blank" rel="noopener">Cookie Policy</a>.</span>
         </label>
-        <div class="reg2-role-terms" id="regRoleTermsLine">Role agreement: <a href="legal/farmer-terms.html" target="_blank" rel="noopener" id="regRoleTermsLink">Farmer and Producer Terms</a> <span id="regRoleTermsVer"></span></div>
-        <div class="reg2-legal-err" id="regTermsErr" role="alert"></div>
+        <div class="reg2-role-terms" id="regRoleTermsLine">Terms for your account type: <a href="legal/farmer-terms.html" target="_blank" rel="noopener" id="regRoleTermsLink">Farmer and Producer Terms</a> <span id="regRoleTermsVer"></span></div>
+        <div class="reg2-legal-err" id="regTermsErr" role="alert" hidden></div>
         <label class="reg2-chk-row" for="regMarketing" style="margin-top:9px;padding-top:9px;border-top:1px solid var(--border)">
           <input type="checkbox" id="regMarketing" aria-controls="regMarketingChannels" onchange="toggleMarketingChannels()">
-          <span>I agree to receive optional promotions, offers and marketplace updates. <span style="color:var(--text2)">(Optional)</span></span>
+          <span>I agree to receive optional AgriBridge promotions, offers, and agricultural marketplace updates through the channels I select.</span>
         </label>
         <div class="chk-sub" id="regMarketingChannels" hidden>
-          <label class="reg2-chk-row" for="regMarketingSms" style="margin-top:7px"><input type="checkbox" id="regMarketingSms"><span>SMS to my phone number above</span></label>
+          <label class="reg2-chk-row" for="regMarketingSms" style="margin-top:7px"><input type="checkbox" id="regMarketingSms"><span>SMS, to the phone number above</span></label>
         </div>
       </div>
 
@@ -17149,10 +17167,10 @@ function reg2SelectRole(val){
   // Update hidden select (keeps doRegister() working)
   var sel=document.getElementById('regRole'); if(sel) sel.value=val;
   // Update visual cards
-  document.querySelectorAll('.reg2-role-card').forEach(function(c){ c.classList.remove('selected'); });
-  var map={farmer:0,vendor:1,supplier:2};
-  var cards=document.querySelectorAll('.reg2-role-card');
-  if(cards[map[val]]) cards[map[val]].classList.add('selected');
+  document.querySelectorAll('.reg2-role-card').forEach(function(c){
+    var on=c.getAttribute('data-role')===val;
+    c.classList.toggle('selected',on); c.setAttribute('aria-checked',on?'true':'false');
+  });
   if(typeof updateRegRoleTerms==='function') updateRegRoleTerms();
 }
 // Reset modal to step 1 when opened
@@ -19441,7 +19459,6 @@ var _dict = {
     'agri.showing_in': 'Inaonyesha kwa',
     'agri.and_english': 'na Kiingereza',
     'agri.no_results': 'Hakuna matokeo',
-    'more.agri_dict': 'Kamusi ya Kilimo',
     'profile.privacy': 'Sera ya Faragha',
     'profile.terms': 'Masharti na Vigezo',
     'fh.all_good': 'Kila kitu kimefanyika',
@@ -19820,7 +19837,6 @@ var _dict = {
     'agri.showing_in': 'Affichage en',
     'agri.and_english': 'et anglais',
     'agri.no_results': 'Aucun résultat',
-    'more.agri_dict': 'Dictionnaire Agri',
     'profile.privacy': 'Politique de confidentialité',
     'profile.terms': 'Conditions générales',
     'fh.all_good': 'Tout est à jour',
@@ -20005,7 +20021,6 @@ var _dict = {
     'trk.rider': 'السائق',
     'trk.vehicle': 'المركبة',
     'trk.no_rider': 'لم يُعيَّن بعد',
-    'more.ai': 'مساعد الذكاء الاصطناعي',
   }
 };
 
@@ -20766,7 +20781,11 @@ var _LOCALE_MAP = {
   zh: 'zh-CN',   // Chinese (Simplified)
   hi: 'hi-IN',   // Hindi
   pt: 'pt-BR',   // Portuguese (Brazil)
-  ha: 'ha-NG'    // Hausa (Nigeria)
+  ha: 'ha-NG',   // Hausa (Nigeria)
+  rn2: 'rn-BI',  // Kirundi (alt registry id)
+  lb: 'en-UG',   // Lubwisi
+  nk: 'en-UG',   // Nkore
+  ny: 'ny-MW'    // Chichewa (Malawi)
 };
 
 // RTL language codes (extends the existing _RTL_LANGS)
@@ -21050,7 +21069,7 @@ window._p10SaveLangToDB = function _p10SaveLangToDB(code) {
       body: JSON.stringify({ preferred_language: code })
     }).catch(function() {}); // silent failure — localStorage is source of truth
   } catch(e) {}
-}
+};
 
 // ── Load preferred_language from DB after login ───────────────────────────────
 // Hooks into the existing setCurrentUser / onAuthStateChange so the DB value

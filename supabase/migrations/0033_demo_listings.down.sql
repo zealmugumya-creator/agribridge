@@ -1,0 +1,24 @@
+-- Migration 0033 rollback: remove the demo farmers and their demo listings.
+-- Only rows belonging to the ten fixed demo farmer ids are touched.
+-- Note: the category-slug fixes in step 0 of the up migration are not reverted
+-- (the slugs are the correct ones and nothing depends on the old values).
+
+begin;
+
+delete from public.listings
+ where farmer_id in (
+   'a1000000-0000-0000-0000-000000000001'::uuid, 'a1000000-0000-0000-0000-000000000002'::uuid,
+   'a1000000-0000-0000-0000-000000000003'::uuid, 'a1000000-0000-0000-0000-000000000004'::uuid,
+   'a1000000-0000-0000-0000-000000000005'::uuid, 'a1000000-0000-0000-0000-000000000006'::uuid,
+   'a1000000-0000-0000-0000-000000000007'::uuid, 'a1000000-0000-0000-0000-000000000008'::uuid,
+   'a1000000-0000-0000-0000-000000000009'::uuid, 'a1000000-0000-0000-0000-000000000010'::uuid);
+
+delete from public.farmers
+ where id in (
+   'a1000000-0000-0000-0000-000000000001'::uuid, 'a1000000-0000-0000-0000-000000000002'::uuid,
+   'a1000000-0000-0000-0000-000000000003'::uuid, 'a1000000-0000-0000-0000-000000000004'::uuid,
+   'a1000000-0000-0000-0000-000000000005'::uuid, 'a1000000-0000-0000-0000-000000000006'::uuid,
+   'a1000000-0000-0000-0000-000000000007'::uuid, 'a1000000-0000-0000-0000-000000000008'::uuid,
+   'a1000000-0000-0000-0000-000000000009'::uuid, 'a1000000-0000-0000-0000-000000000010'::uuid);
+
+commit;

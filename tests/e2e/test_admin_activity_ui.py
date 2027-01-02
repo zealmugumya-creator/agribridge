@@ -8,7 +8,7 @@ last time Activity was opened, prints a number on the tab, and turns the person
 beside an event into a link to that one person's timeline.
 
 tests/test_activity.py pins the wiring in the source. What these run in headless
-Chromium is the real static/admin.html, and what they pin is what the owner sees:
+Chromium is the real static/ab19ops.html, and what they pin is what the owner sees:
 the number on the tab, the name beside an event, the request a click makes, and that
 a string from the server stays a string. Every endpoint is stubbed — no production
 row is read or written.
@@ -68,7 +68,7 @@ def _handle(route, request):
     url = urlparse(request.url)
     host, path = url.netloc, url.path
     if host.startswith("127.0.0.1"):
-        rel = unquote(path).lstrip("/") or "admin.html"
+        rel = unquote(path).lstrip("/") or "ab19ops.html"
         target = (ROOT / "static" / rel).resolve()
         if not str(target).startswith(str((ROOT / "static").resolve())) or not target.is_file():
             return route.fulfill(status=404, body="not found")
@@ -131,7 +131,7 @@ def console(browser, site):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: d.accept())
     ctx.route("**/*", _handle)
-    page.goto(site + "/admin.html", wait_until="domcontentloaded")
+    page.goto(site + "/ab19ops.html", wait_until="domcontentloaded")
     # The sign-in form is not what these tests are about. startActPoll() is the
     # last thing a successful sign-in runs, so the badge starts there rather than
     # through showDash(), which would prefetch a dozen unrelated lists.
@@ -186,6 +186,13 @@ def test_the_badge_counts_events_the_owner_has_not_seen_yet(console):
 def test_opening_the_feed_clears_the_badge_and_moves_the_marker_forward(console):
     page, _ = console
     STATE["unseen"] = [_event("session_started", SARAH, {"name": "Sarah Auma"})]
+    # Poll now instead of waiting on the interval timer; a poll already in flight
+    # when the state changed is allowed to finish, so ask again until it lands.
+    for _ in range(40):
+        page.evaluate("pollAct()")
+        if page.evaluate("document.getElementById('cnt_activity').textContent") == "1":
+            break
+        page.wait_for_timeout(200)
     page.wait_for_function("document.getElementById('cnt_activity').textContent === '1'",
                            timeout=8000)
     page.evaluate("showTab('activity')")

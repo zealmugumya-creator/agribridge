@@ -2,7 +2,7 @@
 
 """Browser tests for the admin Transport pricing screen.
 
-The real static/admin.html runs in headless Chromium against fixture endpoints.
+The real static/ab19ops.html runs in headless Chromium against fixture endpoints.
 The quote arithmetic is stubbed here because the real one lives in Postgres
 (0020 transport_quote); what these tests pin is the console's behaviour around
 it: an empty rate table must not produce a price, a saved rate must reach the
@@ -74,7 +74,7 @@ def _handle(route, request):
     url = urlparse(request.url)
     host, path, method = url.netloc, url.path, request.method
     if host.startswith("127.0.0.1"):
-        rel = unquote(path).lstrip("/") or "admin.html"
+        rel = unquote(path).lstrip("/") or "ab19ops.html"
         target = (ROOT / "static" / rel).resolve()
         if not str(target).startswith(str((ROOT / "static").resolve())) or not target.is_file():
             return route.fulfill(status=404, body="not found")
@@ -160,7 +160,7 @@ def panel(browser, site):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("dialog", lambda d: d.accept())
     ctx.route("**/*", _handle)
-    page.goto(site + "/admin.html", wait_until="domcontentloaded")
+    page.goto(site + "/ab19ops.html", wait_until="domcontentloaded")
     # The sign-in form is not what this test is about; reveal the console the
     # same way a successful sign-in would, then open the section by its tab.
     page.evaluate("""() => {

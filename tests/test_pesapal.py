@@ -122,8 +122,10 @@ def _wire_mark(monkeypatch, rows=None, posting_ok=True):
         {"id": "o1", "total_price": 50000, "buyer_id": None,
          "status": "pending", "payment_status": "unpaid"}]
     monkeypatch.setattr(app_mod, "supa_get", lambda *a, **k: rows)
-    monkeypatch.setattr(app_mod, "supa_update",
-                        lambda *a, **k: updates.append(a) or True)
+    # payment_transactions is the receipt audit trail; these tests pin order updates.
+    monkeypatch.setattr(
+        app_mod, "supa_update",
+        lambda *a, **k: (updates.append(a) if a[0] != "payment_transactions" else None) or True)
     monkeypatch.setattr(app_mod, "_discord_notify", lambda *a, **k: None)
     monkeypatch.setattr(app_mod, "_send_payment_receipt", lambda *a, **k: None)
     monkeypatch.setattr(app_mod.NOTIFY, "enqueue", lambda *a, **k: None)

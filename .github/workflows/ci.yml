@@ -11,7 +11,7 @@ on:
 jobs:
   backend:
     name: Backend lint + type + tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -37,7 +37,9 @@ jobs:
         run: mypy services/ --ignore-missing-imports || true
 
       - name: Install Chromium for browser tests
-        run: python -m playwright install --with-deps chromium
+        run: |
+          sudo apt-get update
+          python -m playwright install --with-deps chromium
 
       - name: Unit + integration + browser tests
         env:
