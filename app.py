@@ -905,26 +905,69 @@ def _ussd_del(session_id: str) -> None:
     except Exception as e:
         print(f"USSD session delete error: {e}")
 
-CROP_PRICES = {
-    '1': ('Maize',        750,   1000,  'kg'),
-    '2': ('Matooke',      950,   1400,  'bunch'),
-    '3': ('Tomatoes',     1800,  2500,  'kg'),
-    '4': ('Coffee',       12000, 15000, 'kg'),
-    '5': ('Beans',        3400,  4200,  'kg'),
-    '6': ('Cassava',      500,   800,   'kg'),
-    '7': ('Irish Potato', 1200,  1800,  'kg'),
-    '8': ('Onions',       2000,  2800,  'kg'),
-    '9': ('Avocado',      800,   1200,  'kg'),
+# USSD price menu: names and units only. Prices are never typed in here; they come from
+# farmers' current listings (same data as /api/market/live) so USSD cannot show stale numbers.
+CROP_MENU = {
+    '1': ('Maize',        'kg'),
+    '2': ('Matooke',      'bunch'),
+    '3': ('Tomatoes',     'kg'),
+    '4': ('Coffee',       'kg'),
+    '5': ('Beans',        'kg'),
+    '6': ('Cassava',      'kg'),
+    '7': ('Irish Potato', 'kg'),
+    '8': ('Onions',       'kg'),
+    '9': ('Avocado',      'kg'),
 }
 
-ANIMAL_PRICES = {
-    '1': ('Cattle (Ankole/Friesian)', 2500000, 3500000, 'head'),
-    '2': ('Goats',                    280000,  400000,  'head'),
-    '3': ('Sheep',                    250000,  350000,  'head'),
-    '4': ('Poultry (Broilers)',       25000,   45000,   'bird'),
-    '5': ('Tilapia Fish',             12000,   18000,   'kg'),
-    '6': ('Honey (Raw)',              15000,   22000,   'kg'),
+ANIMAL_MENU = {
+    '1': 'Cattle (Ankole/Friesian)',
+    '2': 'Goats',
+    '3': 'Sheep',
+    '4': 'Poultry (Broilers)',
+    '5': 'Tilapia Fish',
+    '6': 'Honey (Raw)',
 }
+
+
+def _ussd_live_row(name):
+    """Live-board row for a crop, or None when prices are unavailable or nobody has listed it."""
+    try:
+        if _LIVE_CACHE['data'] is None or _time.time() - _LIVE_CACHE['t'] > _LIVE_TTL:
+            _LIVE_CACHE['data'] = _build_live_board()
+            _LIVE_CACHE['t'] = _time.time()
+        rows = (_LIVE_CACHE['data'] or {}).get('rows') or []
+    except Exception as e:
+        log.warning("ussd.live_board_failed", error=str(e))
+        return None
+    key = _norm_crop(name)
+    return next((r for r in rows if _norm_crop(r.get('crop')) == key), None)
+
+
+def _ussd_price_text(name, unit):
+    row = _ussd_live_row(name)
+    if row and row.get('avg'):
+        lo, hi, n = row.get('low'), row.get('high'), row.get('sellers') or 0
+        rng = f"Range {fmt(lo)}-{fmt(hi)}\n" if lo and hi and lo != hi else ""
+        return (
+            f"END {name.upper()}\n"
+            f"Farmers' asking price:\n"
+            f"Avg UGX {fmt(row['avg'])}/{unit}\n"
+            f"{rng}"
+            f"{n} seller(s) on AgriBridge\n"
+            f"Confirm price with seller\nbefore ordering."
+        )
+    if row and row.get('ref_price'):
+        return (
+            f"END {name.upper()}\n"
+            f"Reference price:\n"
+            f"UGX {fmt(row['ref_price'])}/{unit}\n"
+            f"No farmer listings now.\nConfirm before ordering."
+        )
+    return (
+        f"END No current price for\n{name.upper()} yet.\n"
+        f"List yours: *789# option 2\n"
+        f"or see agribrige.com"
+    )
 
 
 def ussd_route(parts, depth, last, session_id, phone):
@@ -959,18 +1002,10 @@ def ussd_route(parts, depth, last, session_id, phone):
         if depth == 2:
             if last == '0':
                 return ussd_route([], 0, '', session_id, phone)
-            if last not in CROP_PRICES:
+            if last not in CROP_MENU:
                 return "END Invalid option.\nDial *789# to try again."
-            name, ws, rt, unit = CROP_PRICES[last]
-            return (
-                f"END {name.upper()} PRICES\n"
-                f"District: Kampala\n\n"
-                f"Wholesale: UGX {fmt(ws)}/{unit}\n"
-                f"Retail:    UGX {fmt(rt)}/{unit}\n\n"
-                f"Updated: Today 08:00\n"
-                f"Source: AgriBridge Markets\n"
-                f"More: agribrige.com"
-            )
+            name, unit = CROP_MENU[last]
+            return _ussd_price_text(name, unit)
 
     # ── 2. ANIMAL PRICES ──────────────────────────────────────────────────────
     if m == '2':
@@ -986,17 +1021,15 @@ def ussd_route(parts, depth, last, session_id, phone):
         if depth == 2:
             if last == '0':
                 return ussd_route([], 0, '', session_id, phone)
-            if last not in ANIMAL_PRICES:
+            if last not in ANIMAL_MENU:
                 return "END Invalid option.\nDial *789# to retry."
-            name, mn, mx, unit = ANIMAL_PRICES[last]
+            name = ANIMAL_MENU[last]
             return (
                 f"END {name.upper()}\n\n"
-                f"Min: UGX {fmt(mn)}/{unit}\n"
-                f"Max: UGX {fmt(mx)}/{unit}\n\n"
-                f"Source: AgriBridge Livestock\n"
-                f"Updated: Today\n\n"
-                f"Buy/sell: agribrige.com\n"
-                f"Call: +256 755 966 690"
+                f"Price depends on breed,\nage and size, so we do\n"
+                f"not quote a fixed rate.\n"
+                f"See seller prices:\n*789# option 3 > 2\n"
+                f"or agribrige.com"
             )
 
     # ── 3. MARKETPLACE ────────────────────────────────────────────────────────
