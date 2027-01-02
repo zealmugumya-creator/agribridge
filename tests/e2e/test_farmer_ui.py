@@ -330,6 +330,9 @@ def _signin(page, site):
     # The bottom nav is swapped to the farmer tabs separately; on a slow runner a test
     # could read the default buyer tabs, so wait for the swap as well.
     page.wait_for_selector("#nav-farmer-produce", state="attached", timeout=8000)
+    # Same for the stats block under the Sell card and the greeting name.
+    page.locator("#roleHomePanel .fh-stats").wait_for(state="visible", timeout=8000)
+    page.locator("#roleHomePanel .fh-name").first.wait_for(state="visible", timeout=8000)
 
 
 @pytest.fixture
